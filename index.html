@@ -31,7 +31,7 @@
   .hint.capture::after { width: 92%; height: 92%; background: none;
                          border: 5px solid rgba(0, 0, 0, 0.25); }
 
-  .square img { width: 94%; height: 94%; pointer-events: none; }
+  .square img { position: relative; width: 94%; height: 94%; pointer-events: none; }
   .floating { position: fixed; width: calc(var(--board) / 8); height: calc(var(--board) / 8);
               transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
   #arrowLayer { position: absolute; left: 0; top: 0; width: 100%; height: 100%;
@@ -498,6 +498,22 @@
     document.getElementById("arrows").hidden = mode !== "analysis";
   }
 
+  // =============== SLIDING ===============
+
+  const slideTime = 200;   // in milliseconds: bigger is slower
+
+  // The piece is already on "to". Start it back at "from" and let it glide over.
+  function slide(from, to) {
+    const image = squares[to].querySelector("img");
+    if (!image) return;
+    const start = squares[from].getBoundingClientRect();
+    const end = squares[to].getBoundingClientRect();
+    image.animate([
+      { transform: `translate(${start.left - end.left}px, ${start.top - end.top}px)`, zIndex: 6 },
+      { transform: "translate(0, 0)", zIndex: 6 }
+    ], { duration: slideTime, easing: "ease-out" });
+  }
+
   function showStatus() {
     const canMove = cells.some((p, i) => p && p.team === turn && legalMoves(cells, i, skipped).length > 0);
     gameOver = !canMove;
@@ -512,7 +528,7 @@
   }
 
   // Moves only if it is legal. Returns true if it moved.
-  function tryMove(from, to) {
+  function tryMove(from, to, dropped) {   // dropped = you dragged it there yourself
     if (!cells[from] || cells[from].team !== turn) return false;
     const move = legalMoves(cells, from, skipped).find(m => m.to === to);
     if (!move) return false;
@@ -523,7 +539,8 @@
     const note = notation(before, from, move, cells, turn, skipped);
 
     history = history.slice(0, step + 1);   // a new move replaces the old "future"
-    history.push({ cells: cells, turn: turn, skipped: skipped, note: note });
+    history.push({ cells: cells, turn: turn, skipped: skipped, note: note,
+                   from: from, to: move.to, rookFrom: move.rookFrom, rookTo: move.rookTo });
     step++;
 
     // keep the piece you are holding, unless it just got captured
@@ -535,6 +552,8 @@
 
     showStatus();
     draw();
+    if (!dropped) slide(from, move.to);                                  // a dragged piece is already there
+    if (move.rookFrom !== undefined) slide(move.rookFrom, move.rookTo);  // castling moves the rook too
     scheduleBot();
     return true;
   }
@@ -662,8 +681,8 @@
   }
 
   // A real move, or a premove if the bot is thinking
-  function attempt(from, to) {
-    if (!premoving()) return tryMove(from, to);
+  function attempt(from, to, dropped) {
+    if (!premoving()) return tryMove(from, to, dropped);
     if (!premoveTargets(from).includes(to)) return false;
     premove = { from: from, to: to };
     selected = null;
@@ -733,7 +752,7 @@
     stopDrag();
 
     if (image) {
-      if (to !== null) attempt(from, to);
+      if (to !== null) attempt(from, to, true);
     } else if (wasSelected) {
       selected = null;                 // second click unselects
     }
@@ -764,10 +783,22 @@
     if (newStep < 0 || newStep >= history.length) return;
     cancelEverything();
     marked.clear(); arrows.clear();
+    const oldStep = step;
     step = newStep;
     ({ cells, turn, skipped } = history[step]);
     showStatus();
     draw();
+
+    // slide when going one move forward or back
+    if (newStep === oldStep + 1) {
+      const m = history[newStep];
+      slide(m.from, m.to);
+      if (m.rookFrom !== undefined) slide(m.rookFrom, m.rookTo);
+    } else if (newStep === oldStep - 1) {
+      const m = history[oldStep];
+      slide(m.to, m.from);
+      if (m.rookFrom !== undefined) slide(m.rookTo, m.rookFrom);
+    }
   }
 
   function newGame() {
