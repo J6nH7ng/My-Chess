@@ -2,54 +2,100 @@
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My Chess Game</title>
 <style>
-  #board { display: grid; grid-template-columns: repeat(8, 64px); width: 512px;
+  /* --board is the board's size: as big as the window allows */
+  :root { --board: min(100vh - 32px, 100vw - 348px); }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         background: #4a4a4a; color: #f2f2f2; font-family: "Segoe UI", system-ui, sans-serif; }
+  #app { display: flex; gap: 16px; }
+
+  #board { position: relative; display: grid; width: var(--board); height: var(--board);
+           grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
            user-select: none; touch-action: none; }
-  .square { width: 64px; height: 64px; display: flex; align-items: center;
-            justify-content: center; cursor: pointer; position: relative; }
+  .square { position: relative; min-width: 0; min-height: 0; display: flex;
+            align-items: center; justify-content: center; cursor: pointer; }
   .light { background: #f0d9b5; }
   .dark  { background: #b58863; }
   .selected { background: #f6f669; }
   .check { background: #ff6b6b; }
   .premove { background: #e0796b; }
+  .square.marked { background: #f0983c; }   /* your own highlights */
 
   /* a dot shows where you can go, a ring shows what you can capture */
-  .hint::after { content: ""; position: absolute; width: 18px; height: 18px;
+  .hint::after { content: ""; position: absolute; width: 28%; height: 28%;
                  border-radius: 50%; background: rgba(0, 0, 0, 0.25); }
-  .hint.capture::after { width: 54px; height: 54px; background: none;
+  .hint.capture::after { width: 92%; height: 92%; background: none;
                          border: 5px solid rgba(0, 0, 0, 0.25); }
 
-  .square img { width: 60px; height: 60px; pointer-events: none; }
+  .square img { width: 94%; height: 94%; pointer-events: none; }
+  .floating { position: fixed; width: calc(var(--board) / 8); height: calc(var(--board) / 8);
+              transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
+  #arrowLayer { position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+                pointer-events: none; z-index: 5; }
 
-  /* the piece that follows your mouse while dragging */
-  .floating { position: fixed; width: 60px; height: 60px; transform: translate(-50%, -50%);
-              pointer-events: none; z-index: 10; }
-  .square.marked { background: #f0983c; }   /* your own highlights */
-  #board { position: relative; }
-  #arrowLayer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; }
+  /* the panel beside the board */
+  #panel { width: 300px; height: var(--board); display: flex; flex-direction: column; gap: 12px;
+           padding: 16px; background: #5c5c5c; border-radius: 12px; }
+  h1 { margin: 0; font-size: 24px; }
+  h2 { margin: 0; font-size: 18px; font-weight: 600; color: #dcdcdc; }
+
+  select, button { font: 600 15px "Segoe UI", system-ui, sans-serif; color: #fff;
+                   background: #737373; border: 1px solid #8c8c8c; border-radius: 8px;
+                   padding: 10px 12px; cursor: pointer; }
+  select:hover, button:hover:enabled { background: #858585; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  #controls { display: flex; flex-direction: column; gap: 8px; }
+  #newGame { background: #5b8c3e; border-color: #74a854; }
+  #newGame:hover:enabled { background: #6aa249; }
+  #arrows { display: flex; gap: 8px; }
+  #arrows[hidden] { display: none; }
+  #arrows button { flex: 1; }
+
+  #moves { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start;
+           grid-template-columns: 40px 1fr 1fr; row-gap: 4px; padding: 10px;
+           background: #404040; border-radius: 8px; font: 15px monospace; }
+  #moves [data-step] { cursor: pointer; border-radius: 4px; padding: 2px 6px; }
+  #moves [data-step]:hover { background: #6a6a6a; }
+  #moves .current, #moves .current:hover { background: #f6f669; color: #222; font-weight: bold; }
+
+  /* phones: put the panel under the board */
+  @media (max-width: 700px) {
+    :root { --board: min(100vw - 16px, 100vh - 16px); }
+    body { align-items: flex-start; padding: 8px 0; }
+    #app { flex-direction: column; }
+    #panel { width: var(--board); height: auto; }
+    #moves { flex: none; height: 180px; }
+  }
 </style>
 </head>
 <body>
-<h1>My Chess Game</h1>
-<h2 id="status"></h2>
-<div id="board"></div>
-<p>
-  <select id="mode">
-    <option value="bot">Play the bot</option>
-    <option value="analysis">Analysis</option>
-  </select>
-  <select id="level">
-    <option value="2">Bot level 2</option>
-    <option value="3" selected>Bot level 3</option>
-  </select>
-  <button id="newGame">New game</button>
-  <span id="arrows">
-    <button id="back">&#9664; Back</button>
-    <button id="forward">Forward &#9654;</button>
-  </span>
-</p>
-
+<div id="app">
+  <div id="board"></div>
+  <div id="panel">
+    <h1>My Chess Game</h1>
+    <h2 id="status"></h2>
+    <div id="controls">
+      <select id="mode">
+        <option value="bot">Play the bot</option>
+        <option value="analysis">Analysis</option>
+      </select>
+      <select id="level">
+        <option value="2">Bot level 2</option>
+        <option value="3" selected>Bot level 3</option>
+      </select>
+      <button id="newGame">New game</button>
+      <div id="arrows">
+        <button id="back">&#9664; Back</button>
+        <button id="forward">Forward &#9654;</button>
+      </div>
+    </div>
+    <div id="moves"></div>
+  </div>
+</div>
 <script>
   // =============== PART 1: THE GAME'S MEMORY ===============
 
@@ -254,6 +300,11 @@
       <style>.detail { stroke: ${white ? "#35312e" : "#e6e2dd"}; }  .square.marked { background: #f0983c; }   /* your own highlights */
   #board { position: relative; }
   #arrowLayer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; }
+  #moves { display: grid; grid-template-columns: 40px 90px 90px; width: 220px;
+           row-gap: 4px; font: 16px monospace; }
+  #moves [data-step] { cursor: pointer; border-radius: 4px; padding: 2px 6px; }
+  #moves [data-step]:hover { background: #6a6a6a; }
+  #moves .current, #moves .current:hover { background: #f6f669; font-weight: bold; }
 </style>
       <g fill="url(#shade)" stroke="#2b2826" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
         ${shapes[type]}${base}
@@ -273,8 +324,7 @@
 
   const arrowLayer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   arrowLayer.id = "arrowLayer";
-  arrowLayer.setAttribute("width", 512);
-  arrowLayer.setAttribute("height", 512);
+  arrowLayer.setAttribute("viewBox", "0 0 512 512");   // stretches with the board
   boardElement.appendChild(arrowLayer);
 
   for (let i = 0; i < 64; i++) {
@@ -323,6 +373,70 @@
     return targets;
   }
 
+  // =============== NOTATION ===============
+
+  // Square 0 is "a8", square 63 is "h1"
+  const squareName = i => "abcdefgh"[i % 8] + (8 - Math.floor(i / 8));
+
+  // Writes a move the way chess players do, for example "Nf3" or "exd5"
+  function notation(before, from, move, after, nextTeam, nextSkipped) {
+    const piece = before[from];
+    const letter = { King: "K", Queen: "Q", Rook: "R", Bishop: "B", Knight: "N", Pawn: "" }[piece.type];
+    const capture = before[move.to] !== null || move.enPassant;
+    let text;
+
+    if (move.rookFrom !== undefined) {
+      text = move.to % 8 === 6 ? "O-O" : "O-O-O";   // castling
+    } else {
+      let start = "";
+      if (piece.type === "Pawn") {
+        if (capture) start = squareName(from)[0];
+      } else {
+        // could another piece of the same kind go there too? Then say which one.
+        const twins = before.map((p, i) => i).filter(i => i !== from && before[i] &&
+          before[i].team === piece.team && before[i].type === piece.type &&
+          legalMoves(before, i, null).some(m => m.to === move.to));
+        if (twins.length > 0) {
+          const name = squareName(from);
+          if (!twins.some(i => i % 8 === from % 8)) start = name[0];
+          else if (!twins.some(i => Math.floor(i / 8) === Math.floor(from / 8))) start = name[1];
+          else start = name;
+        }
+      }
+      text = letter + start + (capture ? "x" : "") + squareName(move.to);
+      if (after[move.to].type !== piece.type) text += "=Q";   // promotion
+    }
+
+    if (inCheck(after, nextTeam)) {
+      const canReply = after.some((p, i) => p && p.team === nextTeam && legalMoves(after, i, nextSkipped).length > 0);
+      text += canReply ? "+" : "#";   // check or checkmate
+    }
+    return text;
+  }
+
+  function showMoves() {
+    let list = "";
+    for (let k = 1; k < history.length; k++) {
+      if (k % 2 === 1) list += `<span>${(k + 1) / 2}.</span>`;
+      list += `<span data-step="${k}" class="${k === step ? "current" : ""}">${history[k].note}</span>`;
+    }
+    const box = document.getElementById("moves");
+    box.innerHTML = list;
+    if (step === history.length - 1) box.scrollTop = box.scrollHeight;   // show the newest move
+  }
+
+  // The letters and numbers around the edge of the board
+  function coordinates() {
+    let text = "";
+    for (let n = 0; n < 8; n++) {
+      const rankColor = n % 2 === 0 ? "#b58863" : "#f0d9b5";
+      const fileColor = n % 2 === 0 ? "#f0d9b5" : "#b58863";
+      text += `<text x="3" y="${n * 64 + 13}" fill="${rankColor}">${8 - n}</text>`;
+      text += `<text x="${n * 64 + 53}" y="508" fill="${fileColor}">${"abcdefgh"[n]}</text>`;
+    }
+    return `<g font-family="sans-serif" font-size="13" font-weight="bold">${text}</g>`;
+  }
+
   function drawArrows() {
     const middle = i => [(i % 8) * 64 + 32, Math.floor(i / 8) * 64 + 32];
     let shapes = "";
@@ -336,7 +450,7 @@
       shapes += `<path transform="translate(${x1} ${y1}) rotate(${angle})"
                  d="M20 -6 H${length - 24} V-18 L${length} 0 L${length - 24} 18 V6 H20 Z"/>`;
     }
-    arrowLayer.innerHTML = `<g fill="#f08c00" opacity="0.8">${shapes}</g>`;
+    arrowLayer.innerHTML = coordinates() + `<g fill="#f08c00" opacity="0.8">${shapes}</g>`;
   }
 
   function draw() {
@@ -378,6 +492,7 @@
       }
     });
 
+    showMoves();
     document.getElementById("back").disabled = step === 0;
     document.getElementById("forward").disabled = step === history.length - 1;
     document.getElementById("arrows").hidden = mode !== "analysis";
@@ -401,12 +516,14 @@
     if (!cells[from] || cells[from].team !== turn) return false;
     const move = legalMoves(cells, from, skipped).find(m => m.to === to);
     if (!move) return false;
+    const before = cells;
     cells = afterMove(cells, from, move);
     skipped = move.skips === undefined ? null : move.skips;
     turn = enemyOf(turn);
+    const note = notation(before, from, move, cells, turn, skipped);
 
     history = history.slice(0, step + 1);   // a new move replaces the old "future"
-    history.push({ cells: cells, turn: turn, skipped: skipped });
+    history.push({ cells: cells, turn: turn, skipped: skipped, note: note });
     step++;
 
     // keep the piece you are holding, unless it just got captured
@@ -671,6 +788,17 @@
     showStatus();
     draw();
     scheduleBot();
+  };
+  // click a move in the list to jump to that position
+  document.getElementById("moves").onclick = (event) => {
+    const wanted = event.target.dataset.step;
+    if (wanted === undefined) return;   // you clicked a move number or a gap
+    if (mode === "bot") {               // switch to analysis, so your game isn't overwritten by accident
+      mode = "analysis";
+      document.getElementById("mode").value = mode;
+      clearTimeout(botTimer);
+    }
+    goTo(Number(wanted));
   };
   document.getElementById("back").onclick = () => goTo(step - 1);
   document.getElementById("forward").onclick = () => goTo(step + 1);
