@@ -689,6 +689,7 @@
       if (!tryMove(from, to, true)) {
         premoves = [];
         draw();
+        if (!gameOver) statusText.textContent = "Premove cancelled: " + squareName(from) + " to " + squareName(to) + " isn't allowed. Your turn!";
       }
     }
   }
