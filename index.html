@@ -337,7 +337,7 @@
   // =============== MODES, PREMOVE AND HISTORY ===============
 
   let mode = "bot";      // "bot" or "analysis"
-  let premove = null;    // a move you queue while the bot is thinking
+  let premoves = [];     // moves you queue while the bot is thinking, in order
   let history = [];      // every position so far, for Back and Forward
   let step = 0;          // which position we are looking at
   const marked = new Set();   // squares you highlighted
@@ -350,9 +350,27 @@
   // Are we waiting for the bot? Then your moves are premoves.
   const premoving = () => mode === "bot" && turn === botTeam;
 
+  // What you SEE: the real board with your premoves already played on it
+  function view() {
+    const board = cells.slice();
+    const moveOn = (from, to) => {
+      if (!board[from]) return;
+      const piece = { ...board[from], moved: true };
+      if (piece.type === "Pawn" && to < 8) piece.type = "Queen";
+      board[to] = piece;
+      board[from] = null;
+    };
+    for (const { from, to } of premoves) {
+      const castling = board[from] && board[from].type === "King" && Math.abs(to - from) === 2;
+      moveOn(from, to);
+      if (castling) moveOn(to > from ? from + 3 : from - 4, (from + to) / 2);   // the rook hops too
+    }
+    return board;
+  }
+
   // Squares this piece MIGHT reach later, ignoring what is in the way now
   function premoveTargets(from) {
-    const piece = cells[from];
+    const piece = view()[from];
     const targets = [];
     for (let to = 0; to < 64; to++) {
       const dr = Math.floor(to / 8) - Math.floor(from / 8);
@@ -461,9 +479,10 @@
                           : legalMoves(cells, selected, skipped);
     }
     const checked = inCheck(cells, turn);
+    const shown = view();
 
     squares.forEach((square, i) => {
-      const piece = cells[i];
+      const piece = shown[i];
       const dark = (Math.floor(i / 8) + i % 8) % 2 === 1;
       square.className = "square " + (dark ? "dark" : "light");
 
@@ -480,8 +499,8 @@
       }
 
       if (i === selected) square.classList.add("selected");
-      if (checked && piece && piece.type === "King" && piece.team === turn) square.classList.add("check");
-      if (premove && (i === premove.from || i === premove.to)) square.classList.add("premove");
+      if (checked && cells[i] && cells[i].type === "King" && cells[i].team === turn) square.classList.add("check");
+      if (premoves.some(m => i === m.from || i === m.to)) square.classList.add("premove");
 
       if (marked.has(i)) square.classList.add("marked");
 
@@ -544,7 +563,7 @@
     step++;
 
     // keep the piece you are holding, unless it just got captured
-    const stillYours = premoving() === false && selected !== null && cells[selected] && cells[selected].team === humanTeam;
+    const stillYours = selected !== null && view()[selected] && view()[selected].team === humanTeam;
     if (mode === "analysis" || !stillYours) {
       selected = null;
       stopDrag();
@@ -664,14 +683,15 @@
     const choice = level === "3" ? smartChoice() : greedyChoice();
     tryMove(choice.from, choice.to);
 
-    // now play your premove, if it is still legal
-    if (premove) {
-      const { from, to } = premove;
-      premove = null;
-      if (!tryMove(from, to)) draw();
+    // now play your next premove. If it is not legal, drop the whole queue
+    if (premoves.length > 0) {
+      const { from, to } = premoves.shift();
+      if (!tryMove(from, to, true)) {
+        premoves = [];
+        draw();
+      }
     }
   }
-
   // =============== PART 4: MOUSE AND FINGER ===============
 
   function squareAt(x, y) {
@@ -684,7 +704,7 @@
   function attempt(from, to, dropped) {
     if (!premoving()) return tryMove(from, to, dropped);
     if (!premoveTargets(from).includes(to)) return false;
-    premove = { from: from, to: to };
+    premoves.push({ from: from, to: to });   // add to the end of the queue
     selected = null;
     return true;
   }
@@ -692,7 +712,7 @@
   // Press down
   boardElement.onpointerdown = (event) => {
     if (event.button === 2) {          // right button: highlight or arrow
-      if (premove || drag) { cancelEverything(); draw(); }
+      if (premoves.length > 0 || drag) { cancelEverything(); draw(); }
       else rightStart = squareAt(event.clientX, event.clientY);
       return;
     }
@@ -703,14 +723,15 @@
     event.preventDefault();
     const i = squareAt(event.clientX, event.clientY);
     if (i === null) return;
-    premove = null;   // touching the board cancels the old premove
 
     const myTeam = mode === "bot" ? humanTeam : turn;
-    if (cells[i] && cells[i].team === myTeam) {
+    const seen = view()[i];
+    if (seen && seen.team === myTeam) {
       drag = { from: i, x: event.clientX, y: event.clientY, image: null, wasSelected: selected === i };
       selected = i;
     } else {
       if (selected !== null) attempt(selected, i);   // click to move
+      else premoves = [];                            // click empty space: cancel premoves
       selected = null;
     }
     draw();
@@ -774,7 +795,7 @@
   function cancelEverything() {
     stopDrag();
     selected = null;
-    premove = null;
+    premoves = [];
   }
 
   // =============== BUTTONS ===============
