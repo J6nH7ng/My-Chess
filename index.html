@@ -62,6 +62,23 @@
   #moves [data-step]:hover { background: #6a6a6a; }
   #moves .current, #moves .current:hover { background: #f6f669; color: #222; font-weight: bold; }
 
+  /* account, login box and shop */
+  #account { display: flex; align-items: center; gap: 8px; }
+  #who { flex: 1; min-width: 0; font-weight: 600; }
+  #account button { padding: 6px 10px; }
+  dialog { width: min(360px, 100vw - 24px); max-height: calc(100vh - 24px); padding: 18px; color: #f2f2f2;
+           background: #5c5c5c; border: 1px solid #8c8c8c; border-radius: 12px; }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+  dialog form { display: flex; flex-direction: column; gap: 10px; }
+  dialog input { font: 15px "Segoe UI", system-ui, sans-serif; padding: 9px; border-radius: 8px; border: none; }
+  dialog p { margin: 0; font-size: 14px; }
+  #loginError { color: #ffd0d0; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 8px; background: #404040; border-radius: 8px; }
+  .item img { width: 40px; height: 40px; background: #b58863; border-radius: 6px; }
+  .item span { flex: 1; }
+  #shopList { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+  .particle { position: fixed; pointer-events: none; z-index: 20; }
+
   /* phones: put the panel under the board */
   @media (max-width: 700px) {
     :root { --board: min(100vw - 16px, 100vh - 16px); }
@@ -77,6 +94,11 @@
   <div id="board"></div>
   <div id="panel">
     <h1>My Chess Game</h1>
+    <div id="account">
+      <span id="who"></span>
+      <button id="shopButton">Shop</button>
+      <button id="loginButton">Log in</button>
+    </div>
     <h2 id="status"></h2>
     <div id="controls">
       <select id="mode">
@@ -96,6 +118,25 @@
     <div id="moves"></div>
   </div>
 </div>
+
+<dialog id="loginBox">
+  <form id="loginForm">
+    <h2>Log in</h2>
+    <input id="userName" placeholder="Player name" maxlength="15" autocomplete="off">
+    <input id="userPin" type="password" placeholder="4-digit PIN (not a real password!)" maxlength="4" inputmode="numeric" autocomplete="off">
+    <p>Saved in this browser only. A new name makes a new account.</p>
+    <p id="loginError"></p>
+    <button type="submit">Log in / Sign up</button>
+    <button type="button" id="loginCancel">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="shopBox">
+  <h2>Shop</h2>
+  <p id="shopInfo"></p>
+  <div id="shopList"></div>
+  <button id="shopClose">Close</button>
+</dialog>
 <script>
   // =============== PART 1: THE GAME'S MEMORY ===============
 
@@ -289,38 +330,43 @@
            <ellipse cx="50" cy="60" rx="21" ry="6"/>`
   };
 
+  // Your piece skins: [light colour, shadow colour, outline colour]
+  const skins = {
+    classic: { name: "Classic", price: 0,   colors: ["#ffffff", "#cbc4b8", "#2b2826"] },
+    ice:     { name: "Ice",     price: 30,  colors: ["#e8fbff", "#7ccdf0", "#14577a"] },
+    candy:   { name: "Candy",   price: 50,  colors: ["#ffd6ec", "#ff6fb5", "#8a1253"] },
+    gold:    { name: "Gold",    price: 100, colors: ["#fff3a8", "#e0a100", "#6b4a00"] }
+  };
+
   // Puts the shapes together with colors and shading
-  function drawing(team, type) {
+  function drawing(team, type, skin = "classic") {
     const white = team === "White";
+    // the skin is for your (white) pieces; black stays the same
+    const [light, shadow, line] = white ? skins[skin].colors : ["#676360", "#33302e", "#2b2826"];
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
       <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="25" y1="0" x2="80" y2="0">
-        <stop offset="0.3" stop-color="${white ? "#ffffff" : "#676360"}"/>
-        <stop offset="1" stop-color="${white ? "#cbc4b8" : "#33302e"}"/>
+        <stop offset="0.3" stop-color="${light}"/>
+        <stop offset="1" stop-color="${shadow}"/>
       </linearGradient>
-      <style>.detail { stroke: ${white ? "#35312e" : "#e6e2dd"}; }  .square.marked { background: #f0983c; }   /* your own highlights */
-  #board { position: relative; }
-  #arrowLayer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; }
-  #moves { display: grid; grid-template-columns: 40px 90px 90px; width: 220px;
-           row-gap: 4px; font: 16px monospace; }
-  #moves [data-step] { cursor: pointer; border-radius: 4px; padding: 2px 6px; }
-  #moves [data-step]:hover { background: #6a6a6a; }
-  #moves .current, #moves .current:hover { background: #f6f669; font-weight: bold; }
-</style>
-      <g fill="url(#shade)" stroke="#2b2826" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+      <style>.detail { stroke: ${white ? line : "#e6e2dd"}; }</style>
+      <g fill="url(#shade)" stroke="${line}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
         ${shapes[type]}${base}
       </g></svg>`;
     return "data:image/svg+xml," + encodeURIComponent(svg);
   }
-  // load all 12 drawings once, before anyone moves
+  // load all 12 drawings before anyone moves (and again when you change skin)
   const pictures = {};
-  for (const team of ["White", "Black"]) {
-    for (const type of ["King", "Queen", "Rook", "Bishop", "Knight", "Pawn"]) {
-      const picture = new Image();
-      picture.src = drawing(team, type);
-      picture.alt = "";     // no backup text, so no name flashes up
-      pictures[team + " " + type] = picture;
+  function loadPictures(skin) {
+    for (const team of ["White", "Black"]) {
+      for (const type of ["King", "Queen", "Rook", "Bishop", "Knight", "Pawn"]) {
+        const picture = new Image();
+        picture.src = drawing(team, type, skin);
+        picture.alt = "";     // no backup text, so no name flashes up
+        pictures[team + " " + type] = picture;
+      }
     }
   }
+  loadPictures("classic");
 
   const arrowLayer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   arrowLayer.id = "arrowLayer";
@@ -570,6 +616,7 @@
     }
 
     showStatus();
+    rewardWin();
     draw();
     if (!dropped) slide(from, move.to);                                  // a dragged piece is already there
     if (move.rookFrom !== undefined) slide(move.rookFrom, move.rookTo);  // castling moves the rook too
@@ -680,6 +727,7 @@
 
   function botMove() {
     const level = document.getElementById("level").value;
+    lowestLevel = Math.min(lowestLevel, Number(level));   // you are paid for the easiest level used
     const choice = level === "3" ? smartChoice() : greedyChoice();
     tryMove(choice.from, choice.to);
 
@@ -824,6 +872,8 @@
   }
 
   function newGame() {
+    fairGame = mode === "bot";
+    lowestLevel = 3;
     clearTimeout(botTimer);
     cancelEverything();
     marked.clear(); arrows.clear();
@@ -836,6 +886,7 @@
 
   document.getElementById("mode").onchange = (event) => {
     mode = event.target.value;
+    fairGame = false;     // switching modes mid-game means no tokens until a new game
     clearTimeout(botTimer);
     cancelEverything();
     showStatus();
@@ -848,6 +899,7 @@
     if (wanted === undefined) return;   // you clicked a move number or a gap
     if (mode === "bot") {               // switch to analysis, so your game isn't overwritten by accident
       mode = "analysis";
+      fairGame = false;
       document.getElementById("mode").value = mode;
       clearTimeout(botTimer);
     }
@@ -856,6 +908,178 @@
   document.getElementById("back").onclick = () => goTo(step - 1);
   document.getElementById("forward").onclick = () => goTo(step + 1);
   document.getElementById("newGame").onclick = newGame;
+  // =============== ACCOUNTS, TOKENS AND SHOP ===============
+
+  // Everything is saved in this browser with localStorage. There is no server,
+  // so this is for fun: it is NOT real security.
+  const rewards = { 2: 10, 3: 25 };      // tokens for beating each bot level
+  const effects = {
+    none:      { name: "No effect", price: 0 },
+    confetti:  { name: "Confetti",  price: 20 },
+    fireworks: { name: "Fireworks", price: 60 },
+    goldRain:  { name: "Gold rain", price: 80 }
+  };
+  let fairGame = true;     // false once you use analysis during a game
+  let lowestLevel = 3;
+
+  const loadAccounts = () => JSON.parse(localStorage.getItem("chessAccounts") || "{}");
+  const saveAccounts = all => localStorage.setItem("chessAccounts", JSON.stringify(all));
+  const currentKey = () => localStorage.getItem("chessUser");
+  const currentAccount = () => loadAccounts()[currentKey()] || null;
+
+  // Scrambles the PIN so it isn't stored as plain text
+  function scramble(text) {
+    let number = 5381;
+    for (const letter of text) number = (number * 33 + letter.charCodeAt(0)) >>> 0;
+    return number.toString(36);
+  }
+
+  // Changes the logged-in account and saves it
+  function updateAccount(change) {
+    const all = loadAccounts();
+    if (!all[currentKey()]) return;
+    change(all[currentKey()]);
+    saveAccounts(all);
+  }
+
+  // Shows who is playing and puts their skin on the board
+  function refreshAccount() {
+    const me = currentAccount();
+    document.getElementById("who").textContent = me ? me.name + " - " + me.tokens + " tokens" : "Guest";
+    document.getElementById("loginButton").textContent = me ? "Log out" : "Log in";
+    loadPictures(me ? me.skin : "classic");
+    squares.forEach(square => delete square.dataset.piece);   // redraw every piece
+  }
+
+  function rewardWin() {
+    const youWon = gameOver && turn === botTeam && inCheck(cells, turn);
+    if (!youWon || mode !== "bot" || !fairGame) return;
+    fairGame = false;    // pay only once per game
+    const me = currentAccount();
+    if (!me) { statusText.textContent += " Log in to earn tokens."; return; }
+    const prize = rewards[lowestLevel];
+    updateAccount(account => account.tokens += prize);
+    refreshAccount();
+    statusText.textContent += " +" + prize + " tokens!";
+    celebrate(me.effect);
+  }
+
+  // Throws little shapes around the screen
+  function celebrate(effect) {
+    if (effect === "none") return;
+    const random = (low, high) => low + Math.random() * (high - low);
+    const colors = ["#ff5252", "#ffd740", "#69f0ae", "#40c4ff", "#e040fb"];
+    let burstX, burstY;
+    for (let n = 0; n < 150; n++) {
+      if (n % 30 === 0) { burstX = random(0.15, 0.85) * innerWidth; burstY = random(0.15, 0.6) * innerHeight; }
+      const bit = document.createElement("div");
+      bit.className = "particle";
+      const size = random(7, 13);
+      bit.style.width = bit.style.height = size + "px";
+      bit.style.background = effect === "goldRain" ? "#ffd23f" : colors[n % colors.length];
+      bit.style.borderRadius = effect === "confetti" ? "2px" : "50%";
+      let frames, delay;
+      if (effect === "fireworks") {
+        const angle = random(0, Math.PI * 2), far = random(40, 170);
+        bit.style.left = burstX + "px";
+        bit.style.top = burstY + "px";
+        frames = [{ transform: "translate(0, 0)", opacity: 1 },
+                  { transform: `translate(${Math.cos(angle) * far}px, ${Math.sin(angle) * far}px)`, opacity: 0 }];
+        delay = Math.floor(n / 30) * 350;
+      } else {
+        bit.style.left = random(0, innerWidth) + "px";
+        bit.style.top = "-20px";
+        frames = [{ transform: "translate(0, 0) rotate(0deg)" },
+                  { transform: `translate(${random(-80, 80)}px, ${innerHeight + 40}px) rotate(${random(180, 900)}deg)` }];
+        delay = random(0, 900);
+      }
+      document.body.appendChild(bit);
+      bit.animate(frames, { duration: random(900, 2200), delay: delay, fill: "both" })
+         .onfinish = () => bit.remove();
+    }
+  }
+
+  // Builds the list of things to buy
+  function showShop() {
+    const me = currentAccount();
+    document.getElementById("shopInfo").textContent = me
+      ? "You have " + me.tokens + " tokens. Beat level 2 for 10, level 3 for 25."
+      : "Log in to buy things and earn tokens.";
+    const list = document.getElementById("shopList");
+    list.innerHTML = "";
+    for (const [kind, things] of [["skin", skins], ["effect", effects]]) {
+      for (const [id, thing] of Object.entries(things)) {
+        const owned = thing.price === 0 || (me && me.owned.includes(id));
+        const using = me ? me[kind] === id : thing.price === 0;
+        const row = document.createElement("div");
+        row.className = "item";
+        if (kind === "skin") {
+          const preview = new Image();
+          preview.src = drawing("White", "Knight", id);
+          preview.alt = "";
+          row.appendChild(preview);
+        }
+        const label = document.createElement("span");
+        label.textContent = thing.name + (kind === "skin" ? " pieces" : "");
+        const button = document.createElement("button");
+        button.textContent = using ? "Using" : owned ? "Use" : "Buy: " + thing.price;
+        button.disabled = !me || using || (!owned && me.tokens < thing.price);
+        button.onclick = () => {
+          updateAccount(account => {
+            if (!owned) {
+              if (account.tokens < thing.price) return;
+              account.tokens -= thing.price;
+              account.owned.push(id);
+            }
+            account[kind] = id;
+          });
+          refreshAccount();
+          draw();
+          if (kind === "effect" && id !== "none") { document.getElementById("shopBox").close(); celebrate(id); }
+          else showShop();
+        };
+        row.append(label, button);
+        list.appendChild(row);
+      }
+    }
+  }
+
+  document.getElementById("shopButton").onclick = () => { showShop(); document.getElementById("shopBox").showModal(); };
+  document.getElementById("shopClose").onclick = () => document.getElementById("shopBox").close();
+  document.getElementById("loginCancel").onclick = () => document.getElementById("loginBox").close();
+
+  document.getElementById("loginButton").onclick = () => {
+    if (currentAccount()) {                 // log out
+      localStorage.removeItem("chessUser");
+      refreshAccount();
+      draw();
+      return;
+    }
+    document.getElementById("loginForm").reset();
+    document.getElementById("loginError").textContent = "";
+    document.getElementById("loginBox").showModal();
+  };
+
+  document.getElementById("loginForm").onsubmit = (event) => {
+    event.preventDefault();
+    const name = document.getElementById("userName").value.trim();
+    const pin = document.getElementById("userPin").value;
+    const error = document.getElementById("loginError");
+    if (!/^[A-Za-z0-9 _]{2,15}$/.test(name)) { error.textContent = "Name: 2 to 15 letters or numbers."; return; }
+    if (!/^[0-9]{4}$/.test(pin)) { error.textContent = "The PIN must be 4 numbers."; return; }
+
+    const key = "player:" + name.toLowerCase();
+    const all = loadAccounts();
+    if (!all[key]) all[key] = { name: name, pin: scramble(pin), tokens: 0, owned: [], skin: "classic", effect: "none" };
+    else if (all[key].pin !== scramble(pin)) { error.textContent = "Wrong PIN for that name."; return; }
+    saveAccounts(all);
+    localStorage.setItem("chessUser", key);
+    document.getElementById("loginBox").close();
+    refreshAccount();
+    draw();
+  };
+
+  refreshAccount();
   newGame();
 </script>
 </body>
