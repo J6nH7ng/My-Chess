@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>My Chess Game</title>
+<style>
+  #board { display: grid; grid-template-columns: repeat(8, 64px); width: 512px;
+           user-select: none; touch-action: none; }
+  .square { width: 64px; height: 64px; display: flex; align-items: center;
+            justify-content: center; cursor: pointer; position: relative; }
+  .light { background: #f0d9b5; }
+  .dark  { background: #b58863; }
+  .selected { background: #f6f669; }
+  .check { background: #ff6b6b; }
+  .premove { background: #e0796b; }
+
+  /* a dot shows where you can go, a ring shows what you can capture */
+  .hint::after { content: ""; position: absolute; width: 18px; height: 18px;
+                 border-radius: 50%; background: rgba(0, 0, 0, 0.25); }
+  .hint.capture::after { width: 54px; height: 54px; background: none;
+                         border: 5px solid rgba(0, 0, 0, 0.25); }
+
+  .square img { width: 60px; height: 60px; pointer-events: none; }
+
+  /* the piece that follows your mouse while dragging */
+  .floating { position: fixed; width: 60px; height: 60px; transform: translate(-50%, -50%);
+              pointer-events: none; z-index: 10; }
+  .square.marked { background: #f0983c; }   /* your own highlights */
+  #board { position: relative; }
+  #arrowLayer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; }
+</style>
+</head>
+<body>
+<h1>My Chess Game</h1>
+<h2 id="status"></h2>
+<div id="board"></div>
+<p>
+  <select id="mode">
+    <option value="bot">Play the bot</option>
+    <option value="analysis">Analysis</option>
+  </select>
+  <select id="level">
+    <option value="2">Bot level 2</option>
+    <option value="3" selected>Bot level 3</option>
+  </select>
+  <button id="newGame">New game</button>
+  <span id="arrows">
+    <button id="back">&#9664; Back</button>
+    <button id="forward">Forward &#9654;</button>
+  </span>
+</p>
+
+<script>
+  // =============== PART 1: THE GAME'S MEMORY ===============
+
+  // The board is a list of 64 squares, numbered 0 to 63.
+  // Each one holds a piece like { team: "White", type: "Pawn" }, or null.
+  let cells;
+  let turn;
+  let skipped;      // square a pawn just jumped over (for "en passant")
+  let gameOver;
+
+  const backRow = ["Rook", "Knight", "Bishop", "Queen", "King", "Bishop", "Knight", "Rook"];
+
+  function setUpPieces() {
+    cells = Array(64).fill(null);
+    for (let c = 0; c < 8; c++) {
+      cells[c]      = { team: "Black", type: backRow[c] };
+      cells[8 + c]  = { team: "Black", type: "Pawn" };
+      cells[48 + c] = { team: "White", type: "Pawn" };
+      cells[56 + c] = { team: "White", type: backRow[c] };
+    }
+    turn = "White";
+    skipped = null;
+    gameOver = false;
+  }
+
+  // =============== PART 2: THE RULES ===============
+
+  const straight = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const diagonal = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const allWays = straight.concat(diagonal);
+  const knightJumps = [[2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]];
+
+  const enemyOf = team => team === "White" ? "Black" : "White";
+  const onBoard = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+
+  // Every way a piece can move, before worrying about the king's safety
+  function basicMoves(board, from, enPassant) {
+    const piece = board[from];
+    const r = Math.floor(from / 8), c = from % 8;
+    const moves = [];
+
+    // Try one square. Returns true if it was empty.
+    function tryStep(nr, nc) {
+      if (!onBoard(nr, nc)) return false;
+      const target = board[nr * 8 + nc];
+      if (target === null || target.team !== piece.team) moves.push({ to: nr * 8 + nc });
+      return target === null;
+    }
+
+    // Keep going in one direction until something is in the way
+    function slide(directions) {
+      for (const [dr, dc] of directions) {
+        let nr = r + dr, nc = c + dc;
+        while (tryStep(nr, nc)) { nr += dr; nc += dc; }
+      }
+    }
+
+    if (piece.type === "Rook") slide(straight);
+    if (piece.type === "Bishop") slide(diagonal);
+    if (piece.type === "Queen") slide(allWays);
+    if (piece.type === "Knight") knightJumps.forEach(([dr, dc]) => tryStep(r + dr, c + dc));
+
+    if (piece.type === "King") {
+      allWays.forEach(([dr, dc]) => tryStep(r + dr, c + dc));
+      addCastling(board, from, moves);
+    }
+
+    if (piece.type === "Pawn") {
+      const forward = piece.team === "White" ? -1 : 1;
+      const startRow = piece.team === "White" ? 6 : 1;
+      const one = from + forward * 8;
+      const two = from + forward * 16;
+
+      if (onBoard(r + forward, c) && board[one] === null) {
+        moves.push({ to: one });
+        if (r === startRow && board[two] === null) moves.push({ to: two, skips: one });
+      }
+      // pawns capture diagonally
+      for (const dc of [-1, 1]) {
+        if (!onBoard(r + forward, c + dc)) continue;
+        const to = one + dc;
+        if (board[to] !== null && board[to].team !== piece.team) moves.push({ to: to });
+        if (to === enPassant) moves.push({ to: to, enPassant: true });
+      }
+    }
+    return moves;
+  }
+
+  // Castling: the king moves two squares and the rook hops over it
+  function addCastling(board, from, moves) {
+    const king = board[from];
+    const home = king.team === "White" ? 60 : 4;
+    if (king.moved || from !== home || isAttacked(board, from, enemyOf(king.team))) return;
+
+    const sides = [
+      { rook: home + 3, empty: [home + 1, home + 2], passes: home + 1, to: home + 2 },
+      { rook: home - 4, empty: [home - 1, home - 2, home - 3], passes: home - 1, to: home - 2 }
+    ];
+    for (const side of sides) {
+      const rook = board[side.rook];
+      if (!rook || rook.type !== "Rook" || rook.team !== king.team || rook.moved) continue;
+      if (side.empty.some(i => board[i] !== null)) continue;
+      if (isAttacked(board, side.passes, enemyOf(king.team))) continue;
+      moves.push({ to: side.to, rookFrom: side.rook, rookTo: side.passes });
+    }
+  }
+
+  // Could "byTeam" capture on this square?
+  function isAttacked(board, square, byTeam) {
+    const r = Math.floor(square / 8), c = square % 8;
+    const enemyAt = (nr, nc, types) => {
+      if (!onBoard(nr, nc)) return false;
+      const p = board[nr * 8 + nc];
+      return p !== null && p.team === byTeam && types.includes(p.type);
+    };
+
+    const pawnRow = byTeam === "White" ? r + 1 : r - 1;
+    if (enemyAt(pawnRow, c - 1, ["Pawn"]) || enemyAt(pawnRow, c + 1, ["Pawn"])) return true;
+    if (knightJumps.some(([dr, dc]) => enemyAt(r + dr, c + dc, ["Knight"]))) return true;
+    if (allWays.some(([dr, dc]) => enemyAt(r + dr, c + dc, ["King"]))) return true;
+
+    // look along each line for the first piece
+    for (const [dr, dc] of allWays) {
+      const types = (dr === 0 || dc === 0) ? ["Rook", "Queen"] : ["Bishop", "Queen"];
+      let nr = r + dr, nc = c + dc;
+      while (onBoard(nr, nc) && board[nr * 8 + nc] === null) { nr += dr; nc += dc; }
+      if (enemyAt(nr, nc, types)) return true;
+    }
+    return false;
+  }
+
+  // Makes a COPY of the board with the move done
+  function afterMove(board, from, move) {
+    const next = board.slice();
+    const piece = { ...next[from], moved: true };
+    next[move.to] = piece;
+    next[from] = null;
+    if (move.enPassant) next[Math.floor(from / 8) * 8 + move.to % 8] = null;
+    if (move.rookFrom !== undefined) {
+      next[move.rookTo] = { ...next[move.rookFrom], moved: true };
+      next[move.rookFrom] = null;
+    }
+    // a pawn that reaches the far end becomes a queen
+    const row = Math.floor(move.to / 8);
+    if (piece.type === "Pawn" && (row === 0 || row === 7)) piece.type = "Queen";
+    return next;
+  }
+
+  function inCheck(board, team) {
+    const king = board.findIndex(p => p && p.team === team && p.type === "King");
+    return isAttacked(board, king, enemyOf(team));
+  }
+
+  // THE BIG RULE: you may never leave your own king in check
+  function legalMoves(board, from, enPassant) {
+    const team = board[from].team;
+    return basicMoves(board, from, enPassant)
+      .filter(move => !inCheck(afterMove(board, from, move), team));
+  }
+
+  // =============== PART 3: DRAWING THE BOARD ===============
+
+  const boardElement = document.getElementById("board");
+  const statusText = document.getElementById("status");
+  const squares = [];
+  let selected = null;   // number of the chosen square
+  let drag = null;       // information about the current drag
+
+  // =============== THE PIECE DRAWINGS ===============
+
+  // Each piece is made of simple SVG shapes on a 100 x 100 canvas
+  const base = `<path d="M22 91 Q22 80 33 79 H67 Q78 80 78 91 Z"/>`;
+  const shapes = {
+    Pawn: `<path d="M35 79 C36 67 44 61 43 48 H57 C56 61 64 67 65 79 Z"/>
+           <ellipse cx="50" cy="49" rx="17" ry="6"/><circle cx="50" cy="32" r="14"/>`,
+    Rook: `<path d="M32 79 L37 42 H63 L68 79 Z"/>
+           <path d="M27 43 V18 H37 V26 H45 V18 H55 V26 H63 V18 H73 V43 Z"/>`,
+    Knight: `<path d="M31 79 C31 64 48 59 48 47 C42 52 36 51 31 56 C25 60 17 55 19 48 C24 40 30 33 34 26 L35 17 L43 22 L52 10 L57 22 C74 29 80 50 71 79 Z"/>
+             <circle class="detail" cx="39" cy="33" r="2"/><path class="detail" d="M57 29 C67 41 68 57 62 70" fill="none"/>`,
+    Bishop: `<path d="M36 79 C38 73 43 69 43 61 H57 C57 69 62 73 64 79 Z"/>
+             <path d="M50 17 C64 27 73 43 62 60 H38 C27 43 36 27 50 17 Z"/>
+             <ellipse cx="50" cy="61" rx="18" ry="6"/><circle cx="50" cy="13" r="6"/>
+             <path class="detail" d="M58 31 L47 45" fill="none"/>`,
+    Queen: `<path d="M33 79 L38 58 H62 L67 79 Z"/>
+            <path d="M31 59 L18 27 L35 43 L37 19 L50 40 L63 19 L65 43 L82 27 L69 59 Z"/>
+            <ellipse cx="50" cy="60" rx="21" ry="6"/><circle cx="17" cy="24" r="5"/>
+            <circle cx="37" cy="16" r="5"/><circle cx="63" cy="16" r="5"/><circle cx="83" cy="24" r="5"/>`,
+    King: `<path d="M33 79 L38 58 H62 L67 79 Z"/>
+           <path d="M46 36 V22 H38 V14 H46 V6 H54 V14 H62 V22 H54 V36 Z"/>
+           <path d="M33 59 C15 47 20 29 36 30 C43 31 48 35 50 40 C52 35 57 31 64 30 C80 29 85 47 67 59 Z"/>
+           <ellipse cx="50" cy="60" rx="21" ry="6"/>`
+  };
+
+  // Puts the shapes together with colors and shading
+  function drawing(team, type) {
+    const white = team === "White";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+      <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="25" y1="0" x2="80" y2="0">
+        <stop offset="0.3" stop-color="${white ? "#ffffff" : "#676360"}"/>
+        <stop offset="1" stop-color="${white ? "#cbc4b8" : "#33302e"}"/>
+      </linearGradient>
+      <style>.detail { stroke: ${white ? "#35312e" : "#e6e2dd"}; }  .square.marked { background: #f0983c; }   /* your own highlights */
+  #board { position: relative; }
+  #arrowLayer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; }
+</style>
+      <g fill="url(#shade)" stroke="#2b2826" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+        ${shapes[type]}${base}
+      </g></svg>`;
+    return "data:image/svg+xml," + encodeURIComponent(svg);
+  }
+  // load all 12 drawings once, before anyone moves
+  const pictures = {};
+  for (const team of ["White", "Black"]) {
+    for (const type of ["King", "Queen", "Rook", "Bishop", "Knight", "Pawn"]) {
+      const picture = new Image();
+      picture.src = drawing(team, type);
+      picture.alt = "";     // no backup text, so no name flashes up
+      pictures[team + " " + type] = picture;
+    }
+  }
+
+  const arrowLayer = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  arrowLayer.id = "arrowLayer";
+  arrowLayer.setAttribute("width", 512);
+  arrowLayer.setAttribute("height", 512);
+  boardElement.appendChild(arrowLayer);
+
+  for (let i = 0; i < 64; i++) {
+    const square = document.createElement("div");
+    square.dataset.index = i;
+    boardElement.appendChild(square);
+    squares.push(square);
+  }
+
+  // =============== MODES, PREMOVE AND HISTORY ===============
+
+  let mode = "bot";      // "bot" or "analysis"
+  let premove = null;    // a move you queue while the bot is thinking
+  let history = [];      // every position so far, for Back and Forward
+  let step = 0;          // which position we are looking at
+  const marked = new Set();   // squares you highlighted
+  const arrows = new Set();   // arrows you drew, saved as "from-to"
+  let rightStart = null;      // square where you pressed the right button
+
+  const botTeam = "Black";
+  const humanTeam = "White";
+
+  // Are we waiting for the bot? Then your moves are premoves.
+  const premoving = () => mode === "bot" && turn === botTeam;
+
+  // Squares this piece MIGHT reach later, ignoring what is in the way now
+  function premoveTargets(from) {
+    const piece = cells[from];
+    const targets = [];
+    for (let to = 0; to < 64; to++) {
+      const dr = Math.floor(to / 8) - Math.floor(from / 8);
+      const dc = to % 8 - from % 8;
+      const ar = Math.abs(dr), ac = Math.abs(dc);
+      const straightLine = dr === 0 || dc === 0;
+      const slant = ar === ac;
+      const fits = {
+        Rook: straightLine,
+        Bishop: slant,
+        Queen: straightLine || slant,
+        Knight: ar * ac === 2,
+        King: (ar <= 1 && ac <= 1) || (!piece.moved && dr === 0 && ac === 2),
+        Pawn: (dr === -1 && ac <= 1) || (dr === -2 && dc === 0 && Math.floor(from / 8) === 6)
+      };
+      if (to !== from && fits[piece.type]) targets.push(to);
+    }
+    return targets;
+  }
+
+  function drawArrows() {
+    const middle = i => [(i % 8) * 64 + 32, Math.floor(i / 8) * 64 + 32];
+    let shapes = "";
+    for (const arrow of arrows) {
+      const [from, to] = arrow.split("-").map(Number);
+      const [x1, y1] = middle(from);
+      const [x2, y2] = middle(to);
+      const length = Math.hypot(x2 - x1, y2 - y1);
+      const angle = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+      // draw it pointing right, then turn it toward the target
+      shapes += `<path transform="translate(${x1} ${y1}) rotate(${angle})"
+                 d="M20 -6 H${length - 24} V-18 L${length} 0 L${length - 24} 18 V6 H20 Z"/>`;
+    }
+    arrowLayer.innerHTML = `<g fill="#f08c00" opacity="0.8">${shapes}</g>`;
+  }
+
+  function draw() {
+    drawArrows();
+    let moves = [];
+    if (selected !== null) {
+      moves = premoving() ? premoveTargets(selected).map(to => ({ to: to }))
+                          : legalMoves(cells, selected, skipped);
+    }
+    const checked = inCheck(cells, turn);
+
+    squares.forEach((square, i) => {
+      const piece = cells[i];
+      const dark = (Math.floor(i / 8) + i % 8) % 2 === 1;
+      square.className = "square " + (dark ? "dark" : "light");
+
+      // only swap the picture if the piece changed, so it doesn't flicker
+      const name = piece ? piece.team + " " + piece.type : "";
+      if (square.dataset.piece !== name) {
+        square.dataset.piece = name;
+        square.innerHTML = "";
+        if (piece) square.appendChild(pictures[name].cloneNode());
+      }
+      if (piece) {
+        const beingDragged = drag && drag.image && drag.from === i;
+        square.querySelector("img").style.visibility = beingDragged ? "hidden" : "";
+      }
+
+      if (i === selected) square.classList.add("selected");
+      if (checked && piece && piece.type === "King" && piece.team === turn) square.classList.add("check");
+      if (premove && (i === premove.from || i === premove.to)) square.classList.add("premove");
+
+      if (marked.has(i)) square.classList.add("marked");
+
+      const move = moves.find(m => m.to === i);
+      if (move) {
+        square.classList.add("hint");
+        if (piece || move.enPassant) square.classList.add("capture");
+      }
+    });
+
+    document.getElementById("back").disabled = step === 0;
+    document.getElementById("forward").disabled = step === history.length - 1;
+    document.getElementById("arrows").hidden = mode !== "analysis";
+  }
+
+  function showStatus() {
+    const canMove = cells.some((p, i) => p && p.team === turn && legalMoves(cells, i, skipped).length > 0);
+    gameOver = !canMove;
+
+    if (gameOver && inCheck(cells, turn)) {
+      statusText.textContent = "Checkmate! " + enemyOf(turn) + " wins!";
+    } else if (gameOver) {
+      statusText.textContent = "Stalemate. It's a draw.";
+    } else {
+      statusText.textContent = turn + "'s turn" + (inCheck(cells, turn) ? " - Check!" : "");
+    }
+  }
+
+  // Moves only if it is legal. Returns true if it moved.
+  function tryMove(from, to) {
+    if (!cells[from] || cells[from].team !== turn) return false;
+    const move = legalMoves(cells, from, skipped).find(m => m.to === to);
+    if (!move) return false;
+    cells = afterMove(cells, from, move);
+    skipped = move.skips === undefined ? null : move.skips;
+    turn = enemyOf(turn);
+
+    history = history.slice(0, step + 1);   // a new move replaces the old "future"
+    history.push({ cells: cells, turn: turn, skipped: skipped });
+    step++;
+
+    // keep the piece you are holding, unless it just got captured
+    const stillYours = premoving() === false && selected !== null && cells[selected] && cells[selected].team === humanTeam;
+    if (mode === "analysis" || !stillYours) {
+      selected = null;
+      stopDrag();
+    }
+
+    showStatus();
+    draw();
+    scheduleBot();
+    return true;
+  }
+
+  // =============== THE BOT (level 2: greedy) ===============
+
+  const points = { Pawn: 1, Knight: 3, Bishop: 3, Rook: 5, Queen: 9 };
+  let botTimer = null;
+
+  function scheduleBot() {
+    clearTimeout(botTimer);
+    if (premoving() && !gameOver) botTimer = setTimeout(botMove, 1000);   // time to premove
+  }
+
+  // =============== LEVEL 3: LOOKS AHEAD (minimax) ===============
+
+  function allMoves(board, team, enPassant) {
+    const list = [];
+    board.forEach((piece, from) => {
+      if (!piece || piece.team !== team) return;
+      for (const move of legalMoves(board, from, enPassant)) list.push({ from: from, move: move });
+    });
+    // try big captures first, so the search can skip more work
+    const value = m => board[m.move.to] ? points[board[m.move.to].type] || 0 : 0;
+    return list.sort((a, b) => value(b) - value(a));
+  }
+
+  // How good is this board for "team"? Bigger is better.
+  function evaluate(board, team) {
+    let total = 0;
+    board.forEach((piece, i) => {
+      if (!piece || piece.type === "King") return;
+      let score = points[piece.type] * 100;
+      if (piece.type !== "Rook" && piece.type !== "Queen") {
+        // a small bonus for being near the middle
+        score += (7 - Math.abs(Math.floor(i / 8) - 3.5) - Math.abs(i % 8 - 3.5)) * 4;
+      }
+      total += piece.team === team ? score : -score;
+    });
+    return total;
+  }
+
+  // Finish any swapping of pieces before judging the board
+  function captures(board, team, alpha, beta) {
+    alpha = Math.max(alpha, evaluate(board, team));
+    if (alpha >= beta) return beta;
+    for (const { from, move } of allMoves(board, team, null)) {
+      if (!board[move.to]) continue;
+      const score = -captures(afterMove(board, from, move), enemyOf(team), -beta, -alpha);
+      if (score >= beta) return beta;
+      alpha = Math.max(alpha, score);
+    }
+    return alpha;
+  }
+
+  // Your best reply is the bot's worst case, so the score flips (the minus sign)
+  function search(board, team, enPassant, depth, alpha, beta) {
+    if (depth === 0) return captures(board, team, alpha, beta);
+    const moves = allMoves(board, team, enPassant);
+    if (moves.length === 0) return inCheck(board, team) ? -100000 : 0;   // checkmate or draw
+    for (const { from, move } of moves) {
+      const next = move.skips === undefined ? null : move.skips;
+      const score = -search(afterMove(board, from, move), enemyOf(team), next, depth - 1, -beta, -alpha);
+      if (score >= beta) return beta;   // too good: no need to look further
+      alpha = Math.max(alpha, score);
+    }
+    return alpha;
+  }
+
+  function smartChoice() {
+    let best = -Infinity, choice = null;
+    // shuffle first, so equal moves don't always play out the same
+    const moves = allMoves(cells, botTeam, skipped).sort(() => Math.random() - 0.5);
+    for (const { from, move } of moves) {
+      const next = move.skips === undefined ? null : move.skips;
+      const score = -search(afterMove(cells, from, move), humanTeam, next, 1, -Infinity, -best);
+      if (score > best) { best = score; choice = { from: from, to: move.to }; }
+    }
+    return choice;
+  }
+
+  // =============== LEVEL 2: GREEDY ===============
+
+  function greedyChoice() {
+    let bestMoves = [];
+    let bestScore = -1;
+
+    // look at every legal move of every bot piece
+    cells.forEach((piece, from) => {
+      if (!piece || piece.team !== botTeam) return;
+      for (const move of legalMoves(cells, from, skipped)) {
+        // score = how much the captured piece is worth
+        let score = 0;
+        if (cells[move.to]) score = points[cells[move.to].type];
+        if (move.enPassant) score = points.Pawn;
+
+        if (score > bestScore) { bestScore = score; bestMoves = []; }
+        if (score === bestScore) bestMoves.push({ from: from, to: move.to });
+      }
+    });
+
+    // if several moves are equally good, pick one at random
+    return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+  }
+
+  function botMove() {
+    const level = document.getElementById("level").value;
+    const choice = level === "3" ? smartChoice() : greedyChoice();
+    tryMove(choice.from, choice.to);
+
+    // now play your premove, if it is still legal
+    if (premove) {
+      const { from, to } = premove;
+      premove = null;
+      if (!tryMove(from, to)) draw();
+    }
+  }
+
+  // =============== PART 4: MOUSE AND FINGER ===============
+
+  function squareAt(x, y) {
+    const element = document.elementFromPoint(x, y);
+    const square = element && element.closest(".square");
+    return square ? Number(square.dataset.index) : null;
+  }
+
+  // A real move, or a premove if the bot is thinking
+  function attempt(from, to) {
+    if (!premoving()) return tryMove(from, to);
+    if (!premoveTargets(from).includes(to)) return false;
+    premove = { from: from, to: to };
+    selected = null;
+    return true;
+  }
+
+  // Press down
+  boardElement.onpointerdown = (event) => {
+    if (event.button === 2) {          // right button: highlight or arrow
+      if (premove || drag) { cancelEverything(); draw(); }
+      else rightStart = squareAt(event.clientX, event.clientY);
+      return;
+    }
+    if (drag || event.button !== 0) return;
+    marked.clear(); arrows.clear();   // a normal click removes your marks
+    draw();
+    if (gameOver) return;
+    event.preventDefault();
+    const i = squareAt(event.clientX, event.clientY);
+    if (i === null) return;
+    premove = null;   // touching the board cancels the old premove
+
+    const myTeam = mode === "bot" ? humanTeam : turn;
+    if (cells[i] && cells[i].team === myTeam) {
+      drag = { from: i, x: event.clientX, y: event.clientY, image: null, wasSelected: selected === i };
+      selected = i;
+    } else {
+      if (selected !== null) attempt(selected, i);   // click to move
+      selected = null;
+    }
+    draw();
+  };
+
+  // Move
+  document.onpointermove = (event) => {
+    if (!drag) return;
+    if (!drag.image) {
+      // a tiny wobble is a click, not a drag
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+      drag.image = squares[drag.from].querySelector("img").cloneNode();
+      drag.image.className = "floating";
+      drag.image.style.visibility = "";
+      document.body.appendChild(drag.image);
+    }
+    drag.image.style.left = event.clientX + "px";
+    drag.image.style.top = event.clientY + "px";
+    squares[drag.from].querySelector("img").style.visibility = "hidden";
+  };
+
+  // Let go
+  document.onpointerup = (event) => {
+    if (event.button === 2 && rightStart !== null) {
+      const end = squareAt(event.clientX, event.clientY);
+      if (end === rightStart) {          // same square: highlight it
+        marked.has(end) ? marked.delete(end) : marked.add(end);
+      } else if (end !== null) {         // another square: arrow
+        const arrow = rightStart + "-" + end;
+        arrows.has(arrow) ? arrows.delete(arrow) : arrows.add(arrow);
+      }
+      rightStart = null;
+      draw();
+      return;
+    }
+    if (!drag) return;
+    const to = squareAt(event.clientX, event.clientY);
+    const { from, image, wasSelected } = drag;
+    stopDrag();
+
+    if (image) {
+      if (to !== null) attempt(from, to);
+    } else if (wasSelected) {
+      selected = null;                 // second click unselects
+    }
+    draw();
+  };
+
+  document.onpointercancel = () => { stopDrag(); draw(); };
+
+  // Stop the browser's own right-click menu from opening
+  boardElement.oncontextmenu = (event) => {
+    event.preventDefault();
+    if (drag) { cancelEverything(); draw(); }   // right-click while dragging
+  };
+  function stopDrag() {
+    if (drag && drag.image) drag.image.remove();
+    drag = null;
+  }
+
+  function cancelEverything() {
+    stopDrag();
+    selected = null;
+    premove = null;
+  }
+
+  // =============== BUTTONS ===============
+
+  function goTo(newStep) {
+    if (newStep < 0 || newStep >= history.length) return;
+    cancelEverything();
+    marked.clear(); arrows.clear();
+    step = newStep;
+    ({ cells, turn, skipped } = history[step]);
+    showStatus();
+    draw();
+  }
+
+  function newGame() {
+    clearTimeout(botTimer);
+    cancelEverything();
+    marked.clear(); arrows.clear();
+    setUpPieces();
+    history = [{ cells: cells, turn: turn, skipped: skipped }];
+    step = 0;
+    showStatus();
+    draw();
+  }
+
+  document.getElementById("mode").onchange = (event) => {
+    mode = event.target.value;
+    clearTimeout(botTimer);
+    cancelEverything();
+    showStatus();
+    draw();
+    scheduleBot();
+  };
+  document.getElementById("back").onclick = () => goTo(step - 1);
+  document.getElementById("forward").onclick = () => goTo(step + 1);
+  document.getElementById("newGame").onclick = newGame;
+  newGame();
+</script>
+</body>
+</html>
