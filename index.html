@@ -18,8 +18,9 @@
            user-select: none; touch-action: none; }
   .square { position: relative; min-width: 0; min-height: 0; display: flex;
             align-items: center; justify-content: center; cursor: pointer; }
-  .light { background: #f0d9b5; }
-  .dark  { background: #b58863; }
+  /* the board colours come from the board you picked in the shop */
+  .light { background: var(--shine, linear-gradient(transparent, transparent)) var(--light, #f0d9b5); }
+  .dark  { background: var(--shine, linear-gradient(transparent, transparent)) var(--dark, #b58863); }
   .selected { background: #f6f669; }
   .check { background: #ff6b6b; }
   .premove { background: #e0796b; }
@@ -74,9 +75,13 @@
   dialog p { margin: 0; font-size: 14px; }
   #loginError { color: #ffd0d0; }
   .item { display: flex; align-items: center; gap: 10px; padding: 8px; background: #404040; border-radius: 8px; }
-  .item img { width: 40px; height: 40px; background: #b58863; border-radius: 6px; }
+  .item img { width: 36px; height: 36px; background: #9a8c7c; border-radius: 6px; }
+  .swatch { width: 72px; height: 36px; border-radius: 6px; }
+  #shopList h3 { margin: 6px 0 0; font-size: 16px; }
+  .combo.active { background: #5b8c3e; font-weight: bold; }
   .item span { flex: 1; }
-  #shopList { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+  #shopList, #ranksList { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+  .item.me { background: #5b8c3e; font-weight: bold; }
   .particle { position: fixed; pointer-events: none; z-index: 20; }
 
   /* phones: put the panel under the board */
@@ -96,6 +101,7 @@
     <h1>My Chess Game</h1>
     <div id="account">
       <span id="who"></span>
+      <button id="ranksButton">Ranks</button>
       <button id="shopButton">Shop</button>
       <button id="loginButton">Log in</button>
     </div>
@@ -129,6 +135,13 @@
     <button type="submit">Log in / Sign up</button>
     <button type="button" id="loginCancel">Cancel</button>
   </form>
+</dialog>
+
+<dialog id="ranksBox">
+  <h2>Leaderboard</h2>
+  <p>Players in this browser, ranked by all the tokens they have ever won.</p>
+  <div id="ranksList"></div>
+  <button id="ranksClose">Close</button>
 </dialog>
 
 <dialog id="shopBox">
@@ -308,50 +321,153 @@
   // =============== THE PIECE DRAWINGS ===============
 
   // Each piece is made of simple SVG shapes on a 100 x 100 canvas
-  const base = `<path d="M22 91 Q22 80 33 79 H67 Q78 80 78 91 Z"/>`;
+  // every piece stands on the same base
+  const base = `<path d="M27 93 V86 Q28 77 37 76 H63 Q72 77 73 86 V93 Z"/>`;
   const shapes = {
-    Pawn: `<path d="M35 79 C36 67 44 61 43 48 H57 C56 61 64 67 65 79 Z"/>
-           <ellipse cx="50" cy="49" rx="17" ry="6"/><circle cx="50" cy="32" r="14"/>`,
-    Rook: `<path d="M32 79 L37 42 H63 L68 79 Z"/>
-           <path d="M27 43 V18 H37 V26 H45 V18 H55 V26 H63 V18 H73 V43 Z"/>`,
-    Knight: `<path d="M31 79 C31 64 48 59 48 47 C42 52 36 51 31 56 C25 60 17 55 19 48 C24 40 30 33 34 26 L35 17 L43 22 L52 10 L57 22 C74 29 80 50 71 79 Z"/>
-             <circle class="detail" cx="39" cy="33" r="2"/><path class="detail" d="M57 29 C67 41 68 57 62 70" fill="none"/>`,
-    Bishop: `<path d="M36 79 C38 73 43 69 43 61 H57 C57 69 62 73 64 79 Z"/>
-             <path d="M50 17 C64 27 73 43 62 60 H38 C27 43 36 27 50 17 Z"/>
-             <ellipse cx="50" cy="61" rx="18" ry="6"/><circle cx="50" cy="13" r="6"/>
-             <path class="detail" d="M58 31 L47 45" fill="none"/>`,
-    Queen: `<path d="M33 79 L38 58 H62 L67 79 Z"/>
-            <path d="M31 59 L18 27 L35 43 L37 19 L50 40 L63 19 L65 43 L82 27 L69 59 Z"/>
-            <ellipse cx="50" cy="60" rx="21" ry="6"/><circle cx="17" cy="24" r="5"/>
-            <circle cx="37" cy="16" r="5"/><circle cx="63" cy="16" r="5"/><circle cx="83" cy="24" r="5"/>`,
-    King: `<path d="M33 79 L38 58 H62 L67 79 Z"/>
-           <path d="M46 36 V22 H38 V14 H46 V6 H54 V14 H62 V22 H54 V36 Z"/>
-           <path d="M33 59 C15 47 20 29 36 30 C43 31 48 35 50 40 C52 35 57 31 64 30 C80 29 85 47 67 59 Z"/>
-           <ellipse cx="50" cy="60" rx="21" ry="6"/>`
+    // a round head, a rectangle collar, and a body that spreads out into the foot
+    Pawn: `<path d="M27 93 V86 Q28 79 36 76 C42 69 44 59 44 47 H56 C56 59 58 69 64 76 Q72 79 73 86 V93 Z"/>
+           <circle cx="50" cy="36" r="13.5"/><rect x="35" y="47" width="30" height="8.5" rx="3"/>`,
+    Rook: `<path d="M36 78 L38 40 H62 L64 78 Z"/>
+           <path d="M31 42 V21 H40 V28 H45.5 V21 H54.5 V28 H60 V21 H69 V42 Z"/>`,
+    Knight: `<path d="M36 78 C35 65 48 60 49 49 C44 51 40 53 37 57 C32 62 24 59 25 51 C29 44 34 38 37 30 C39 25 39 21 39 15 L47 23 L54 12 L57 23 C71 29 76 52 66 78 Z"/>`,
+    Bishop: `<path d="M38 78 C40 71 44 68 44 61 H56 C56 68 60 71 62 78 Z"/>
+             <path d="M50 18 C60 26 69 40 62 52 C59 57 55 58 50 58 C45 58 41 57 38 52 C31 40 40 26 50 18 Z"/>
+             <rect x="36" y="56" width="28" height="8" rx="4"/><circle cx="50" cy="14" r="5"/>
+             <path class="detail" d="M57 30 L47 44" fill="none"/>`,
+    // the queen and king are one shape each, with one line across above the foot
+    Queen: `<path d="M27 93 V86 Q28 79 36 76 L17 27 L36 46 L39 17 L50 44 L61 17 L64 46 L83 27 L64 76 Q72 79 73 86 V93 Z"/>
+            <circle cx="17" cy="24" r="5"/><circle cx="39" cy="14" r="5"/>
+            <circle cx="61" cy="14" r="5"/><circle cx="83" cy="24" r="5"/>
+            <path class="detail" d="M36 76 H64" fill="none"/>`,
+    // "evenodd" turns the two small loops inside the king into see-through holes
+    King: `<path fill-rule="evenodd" d="M27 93 V86 Q28 79 36 76 C14 62 14 30 35 30 C39 30 43 31 45 34 V23 H34 V13 H45 V4 H55 V13 H66 V23 H55 V34 C57 31 61 30 65 30 C86 30 86 62 64 76 Q72 79 73 86 V93 Z
+             M31 45 C38 43 44 50 43.5 61 C36 62 30 55 31 45 Z
+             M69 45 C62 43 56 50 56.5 61 C64 62 70 55 69 45 Z"/>
+           <path class="detail" d="M36 76 H64" fill="none"/>`
   };
 
-  // Your piece skins: [light colour, shadow colour, outline colour]
-  const skins = {
-    classic: { name: "Classic", price: 0,   colors: ["#ffffff", "#cbc4b8", "#2b2826"] },
-    ice:     { name: "Ice",     price: 30,  colors: ["#e8fbff", "#7ccdf0", "#14577a"] },
-    candy:   { name: "Candy",   price: 50,  colors: ["#ffd6ec", "#ff6fb5", "#8a1253"] },
-    gold:    { name: "Gold",    price: 100, colors: ["#fff3a8", "#e0a100", "#6b4a00"] }
+  // The Enchanted Garden set: mushroom, tree, fox, owl, flower and crowned acorn
+  const garden = {
+    Pawn: `<path d="M27 93 V86 Q28 79 36 76 C42 70 44 64 44 56 H56 C56 64 58 70 64 76 Q72 79 73 86 V93 Z"/>
+           <rect x="37" y="63" width="26" height="7.5" rx="3"/>
+           <path d="M31 57 C31 30 69 30 69 57 Z"/>
+           <g fill="#fff" stroke="none"><circle cx="41" cy="48" r="3"/><circle cx="53" cy="42" r="3.5"/><circle cx="61" cy="51" r="2.5"/></g>`,
+    Rook: `<path d="M38 78 L40 44 H60 L62 78 Z"/>
+           <path d="M30 46 C24 36 30 26 39 28 C40 16 60 16 61 28 C70 26 76 36 70 46 Z"/>`,
+    Knight: `<path d="M37 78 C36 68 45 62 47 53 L27 50 L40 35 L40 13 L52 27 L66 13 L67 38 C74 52 72 66 64 78 Z"/>`,
+    Bishop: `<path d="M37 78 C30 62 30 38 35 19 L44 28 Q50 25 56 28 L65 19 C70 38 70 62 63 78 Z"/>
+             <circle cx="43" cy="42" r="6.5" style="fill:#fff"/><circle cx="57" cy="42" r="6.5" style="fill:#fff"/>
+             <g fill="#1c1e45" stroke="none"><circle cx="43" cy="42" r="2.8"/><circle cx="57" cy="42" r="2.8"/></g>
+             <path d="M46 49 H54 L50 56 Z" style="fill:#ffc857"/>`,
+    Queen: `<path d="M27 93 V86 Q28 79 36 76 C38 62 24 48 22 22 C31 26 36 32 39 40 C38 30 40 20 43 11 C48 20 50 30 50 39 C50 30 52 20 57 11 C60 20 62 30 61 40 C64 32 69 26 78 22 C76 48 62 62 64 76 Q72 79 73 86 V93 Z"/>
+            <path class="detail" d="M36 76 H64" fill="none"/>`,
+    King: `<path fill-rule="evenodd" d="M27 93 V86 Q28 79 36 76 C38 66 31 58 31 47 C31 35 38 31 45 31 V22 H34 V13 H45 V3 H55 V13 H66 V22 H55 V31 C62 31 69 35 69 47 C69 58 62 66 64 76 Q72 79 73 86 V93 Z
+             M37.5 45 C42 44 46 48 46 57 C41 58 37 52 37.5 45 Z
+             M62.5 45 C58 44 54 48 54 57 C59 58 63 52 62.5 45 Z"/>
+           <path class="detail" d="M36 76 H64" fill="none"/>`
   };
+
+
+  // Piece sets. Each side is [light colour, shadow colour, outline, detail lines]
+  const skins = {
+    classic: { name: "White vs Black", price: 0,
+               White: ["#f9f9f7", "#d3d0ca", "#45423f", "#45423f"], Black: ["#5e5b58", "#45423f", "#23211f", "#aaa6a1"] },
+    ice:     { name: "Ice vs Fire", price: 30,
+               White: ["#f0fdff", "#6cc6ee", "#14577a", "#14577a"], Black: ["#ffd23f", "#e8361c", "#6d1005", "#4a0a02"] },
+    candy:   { name: "Strawberry vs Chocolate", price: 50, extra: "sprinkles",
+               White: ["#ffe3f2", "#ff6fb5", "#8a1253", "#8a1253"], Black: ["#a8693f", "#4e2a14", "#2a1508", "#ffd9b8"] },
+    neon:    { name: "Neon Cyan vs Magenta", price: 70, extra: "glow",
+               White: ["#123a44", "#06171c", "#2ff6ff", "#2ff6ff"], Black: ["#44123a", "#1c0617", "#ff3df0", "#ff3df0"] },
+    gold:    { name: "Gold vs Silver", price: 100, extra: "shine",
+               White: ["#fff6b0", "#d99a00", "#6b4a00", "#6b4a00"], Black: ["#f4f7fa", "#8b98a6", "#38424d", "#38424d"] },
+    pixel:   { name: "Pixel Green vs Purple", price: 120, extra: "pixel",
+               White: ["#a8ff78", "#a8ff78", "#10300a"], Black: ["#b06cff", "#b06cff", "#1d0838"] },
+    galaxy:  { name: "Nebula vs Aurora", price: 150, extra: "stars",
+               White: ["#d9a7ff", "#3b1c8c", "#160838", "#ffffff"], Black: ["#7dffcf", "#0b4f6c", "#04202c", "#ffffff"] },
+    garden:  { name: "Enchanted Garden", price: 180, extra: "garden",
+               White: ["#ffd9dc", "#e99ab3", "#5e3f74", "#5e3f74"], Black: ["#666cab", "#3f437d", "#1c1e45", "#cdb8ff"] },
+    diamond: { name: "Diamond vs Obsidian", price: 200, extra: "gem",
+               White: ["#ffffff", "#8fe9ff", "#1b6f8f", "#1b6f8f"], Black: ["#7a6a99", "#0d0816", "#000000", "#cdb8ff"] }
+  };
+
+  // Pixel pieces are drawn with little squares on a 16 x 16 grid: each # is one square.
+  // Most pieces are the same on both sides, so we only write the left half.
+  const mirror = half => half.map(row => row + [...row].reverse().join(""));
+  const pixels = {
+    Pawn: mirror(["", "......##", ".....###", ".....###", ".....###", "......##", "...#####", "...#####",
+                  "......##", ".....###", ".....###", "....####", "..######", "..######", "..######"]),
+    Rook: mirror(["", "", "..##..##", "..##..##", "..######", "...#####", "....####", "....####",
+                  "....####", "....####", "...#####", "...#####", "..######", "..######", "..######"]),
+    Bishop: mirror(["", ".......#", "......##", ".....###", "....###.", "....###.", "....####", ".....###",
+                    "......##", "....####", ".....###", "....####", "..######", "..######", "..######"]),
+    Queen: mirror(["", ".....#..", ".#...##.", "###..##.", ".##..##.", ".###.###", ".#######", ".#######",
+                   "..######", "..######", "..######", "..######", "..######", "..######", "..######"]),
+    King: mirror([".......#", ".....###", ".......#", ".......#", "..###..#", ".#######", ".##..###", ".##..###",
+                  "..#..###", "..######", "..######", "..######", "..######", "..######", "..######"]),
+    Knight: ["", "......#..#......", "......##.##.....", ".....#######....", "....#########...",
+             "...###.#######..", "..############..", ".#############..", ".#####..######..",
+             "..##...#######..", "......#######...", ".....#######....", "..############..",
+             "..############..", "..############.."]
+  };
+
+  // a small four-pointed sparkle
+  const sparkle = (x, y, size) => `<path fill="#fff" stroke="none" d="M${x} ${y - size} Q${x} ${y} ${x + size} ${y}
+      Q${x} ${y} ${x} ${y + size} Q${x} ${y} ${x - size} ${y} Q${x} ${y} ${x} ${y - size}Z"/>`;
 
   // Puts the shapes together with colors and shading
   function drawing(team, type, skin = "classic") {
-    const white = team === "White";
-    // the skin is for your (white) pieces; black stays the same
-    const [light, shadow, line] = white ? skins[skin].colors : ["#676360", "#33302e", "#2b2826"];
+    const style = skins[skin];
+    const [light, shadow, line, detail] = style[team];
+    let art;
+
+    if (style.extra === "pixel") {
+      const grid = pixels[type];
+      const filled = (x, y) => grid[y] !== undefined && grid[y][x] === "#";
+      let dots = "", shine = "", shade = "";
+      grid.forEach((row, y) => [...row].forEach((dot, x) => {
+        if (dot !== "#") return;
+        const square = `M${4 + x * 5.75} ${6 + y * 5.75}h5.85v5.85h-5.85z`;
+        dots += square;
+        // light comes from the left, so right edges and bottoms are darker
+        if (!filled(x + 1, y) || !filled(x + 2, y) || !filled(x, y + 1)) shade += square;
+        else if (!filled(x - 1, y) || !filled(x, y - 1)) shine += square;
+      }));
+      // a thick dark copy makes the outline, then colour, light and shade go on top
+      art = `<path d="${dots}" fill="${line}" stroke="${line}" stroke-width="6"/>
+        <path d="${dots}" fill="${light}"/>
+        <path d="${shine}" fill="#fff" opacity="0.55"/>
+        <path d="${shade}" fill="#000" opacity="0.22"/>`;
+      // the line across the queen and king, above the foot
+      if (type === "Queen" || type === "King") art +=`<path d="M15.5 75 H84.5" stroke="${line}" stroke-width="3"/>`;
+    } else {
+      const hasOwnFoot = type === "Queen" || type === "King" || type === "Pawn";
+      const body = (style.extra === "garden" ? garden : shapes)[type] + (hasOwnFoot ? "" : base);
+      const glow = style.extra === "glow"
+        ? `<g fill="none" stroke="${line}" stroke-width="11" opacity="0.35" stroke-linejoin="round">${body}</g>` : "";
+      let extra = "";
+      if (style.extra === "shine") extra = sparkle(42, 70, 9);
+      if (style.extra === "gem") extra = `<path d="M38 85 L50 72 L62 85 M50 72 V55" fill="none" stroke="#fff" stroke-width="2" opacity="0.7"/>`
+                                       + sparkle(42, 68, 10) + sparkle(62, 48, 7);
+      if (style.extra === "stars") extra = sparkle(43, 68, 7) + sparkle(59, 82, 5) + sparkle(56, 52, 4);
+      if (style.extra === "sprinkles") extra = `<path d="M40 70 l6 3 M55 66 l-3 6 M48 84 l7 -2 M60 80 l3 5 M36 83 l4 -5"
+                                                fill="none" stroke="#fff" stroke-width="3"/>`;
+      art = `${glow}<g fill="url(#shade)" stroke="${line}" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+        ${body}</g>${extra}`;
+    }
+
+    // make every piece wider, and lift the short pawn to the middle of its square
+    const pixel = style.extra === "pixel";
+    const wider = pixel ? 1.1 : 1.15;
+    const lift = type === "Pawn" && !pixel ? (style.extra === "garden" ? -10 : -7) : 0;
+    art = `<g transform="translate(50 ${lift}) scale(${wider} 1) translate(-50 0)">${art}</g>`;
+
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
-      <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="25" y1="0" x2="80" y2="0">
-        <stop offset="0.3" stop-color="${light}"/>
-        <stop offset="1" stop-color="${shadow}"/>
+      <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0">
+        <stop offset="0.58" stop-color="${light}"/>
+        <stop offset="0.62" stop-color="${shadow}"/>
       </linearGradient>
-      <style>.detail { stroke: ${white ? line : "#e6e2dd"}; }</style>
-      <g fill="url(#shade)" stroke="${line}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
-        ${shapes[type]}${base}
-      </g></svg>`;
+      <style>.detail { stroke: ${detail}; }</style>
+      ${art}</svg>`;
     return "data:image/svg+xml," + encodeURIComponent(svg);
   }
   // load all 12 drawings before anyone moves (and again when you change skin)
@@ -493,10 +609,10 @@
   function coordinates() {
     let text = "";
     for (let n = 0; n < 8; n++) {
-      const rankColor = n % 2 === 0 ? "#b58863" : "#f0d9b5";
-      const fileColor = n % 2 === 0 ? "#f0d9b5" : "#b58863";
-      text += `<text x="3" y="${n * 64 + 13}" fill="${rankColor}">${8 - n}</text>`;
-      text += `<text x="${n * 64 + 53}" y="508" fill="${fileColor}">${"abcdefgh"[n]}</text>`;
+      const rankColor = n % 2 === 0 ? "var(--dark, #b58863)" : "var(--light, #f0d9b5)";
+      const fileColor = n % 2 === 0 ? "var(--light, #f0d9b5)" : "var(--dark, #b58863)";
+      text += `<text x="3" y="${n * 64 + 13}" style="fill: ${rankColor}">${8 - n}</text>`;
+      text += `<text x="${n * 64 + 53}" y="508" style="fill: ${fileColor}">${"abcdefgh"[n]}</text>`;
     }
     return `<g font-family="sans-serif" font-size="13" font-weight="bold">${text}</g>`;
   }
@@ -916,9 +1032,34 @@
   const effects = {
     none:      { name: "No effect", price: 0 },
     confetti:  { name: "Confetti",  price: 20 },
+    snow:      { name: "Snowfall",  price: 30 },
+    hearts:    { name: "Floating hearts", price: 45 },
     fireworks: { name: "Fireworks", price: 60 },
-    goldRain:  { name: "Gold rain", price: 80 }
+    goldRain:  { name: "Gold rain", price: 80 },
+    gemRain:   { name: "Diamond shower", price: 100 },
+    lightning: { name: "Lightning storm", price: 110 },
+    portal:    { name: "Galaxy portal", price: 130 }
   };
+  const boards = {
+    classic:   { name: "Wood",     price: 0,   light: "#f0d9b5", dark: "#b58863" },
+    forest:    { name: "Forest",   price: 30,  light: "#e4edc9", dark: "#5f8a4b" },
+    ocean:     { name: "Ocean",    price: 40,  light: "#cfe9f5", dark: "#3f7ea8" },
+    bubblegum: { name: "Candy",    price: 60,  light: "#ffe6f1", dark: "#e877ab" },
+    midnight:  { name: "Midnight", price: 80,  light: "#8f96b8", dark: "#2c2f52" },
+    lava:      { name: "Lava",     price: 100, light: "#ffb45c", dark: "#7a1f16" },
+    crystal:   { name: "Diamond",  price: 150, light: "#eafcff", dark: "#59b9d6", shiny: true }
+  };
+  const kinds = { skin: ["Pieces", skins], board: ["Boards", boards], effect: ["Win effects", effects] };
+
+  // Use the right things together to earn more. Only the best one counts.
+  const combos = [
+    { boost: 3,    name: "Diamond King",   needs: { skin: "diamond", board: "crystal", effect: "gemRain" } },
+    { boost: 2,    name: "Gold + Diamond", needs: { skin: "gold", board: "crystal" } },
+    { boost: 1.5,  name: "Sweet Tooth",    needs: { skin: "candy", board: "bubblegum" } },
+    { boost: 1.25, name: "Winter",         needs: { skin: "ice", effect: "snow" } }
+  ];
+  const activeCombo = me => me && combos.find(combo =>
+    Object.entries(combo.needs).every(([kind, id]) => me[kind] === id));
   let fairGame = true;     // false once you use analysis during a game
   let lowestLevel = 3;
 
@@ -942,11 +1083,21 @@
     saveAccounts(all);
   }
 
-  // Shows who is playing and puts their skin on the board
+  // Shows who is playing and puts their pieces and board on screen
   function refreshAccount() {
     const me = currentAccount();
-    document.getElementById("who").textContent = me ? me.name + " - " + me.tokens + " tokens" : "Guest";
+    const combo = activeCombo(me);
+    document.getElementById("who").textContent = me
+      ? me.name + " - " + me.tokens + " tokens" + (combo ? " (" + combo.boost + "x)" : "") : "Guest";
     document.getElementById("loginButton").textContent = me ? "Log out" : "Log in";
+
+    const board = boards[(me && me.board) || "classic"];
+    boardElement.style.setProperty("--light", board.light);
+    boardElement.style.setProperty("--dark", board.dark);
+    if (board.shiny) boardElement.style.setProperty("--shine",
+      "linear-gradient(135deg, transparent 35%, rgba(255,255,255,0.55) 50%, transparent 65%)");
+    else boardElement.style.removeProperty("--shine");
+
     loadPictures(me ? me.skin : "classic");
     squares.forEach(square => delete square.dataset.piece);   // redraw every piece
   }
@@ -957,47 +1108,115 @@
     fairGame = false;    // pay only once per game
     const me = currentAccount();
     if (!me) { statusText.textContent += " Log in to earn tokens."; return; }
-    const prize = rewards[lowestLevel];
-    updateAccount(account => account.tokens += prize);
+    const combo = activeCombo(me);
+    const prize = Math.round(rewards[lowestLevel] * (combo ? combo.boost : 1));
+    updateAccount(account => {
+      account.earned = totalEarned(account) + prize;   // for the leaderboard: spending never lowers it
+      account.tokens += prize;
+    });
     refreshAccount();
-    statusText.textContent += " +" + prize + " tokens!";
+    statusText.textContent += " +" + prize + " tokens!" + (combo ? " (" + combo.boost + "x " + combo.name + ")" : "");
     celebrate(me.effect);
   }
 
-  // Throws little shapes around the screen
+  const random = (low, high) => low + Math.random() * (high - low);
+
+  // Makes one little shape, animates it, then throws it away
+  function particle(style, frames, timing) {
+    const bit = document.createElement("div");
+    bit.className = "particle";
+    Object.assign(bit.style, style);
+    document.body.appendChild(bit);
+    bit.animate(frames, { fill: "both", ...timing }).onfinish = () => bit.remove();
+    return bit;
+  }
+
   function celebrate(effect) {
-    if (effect === "none") return;
-    const random = (low, high) => low + Math.random() * (high - low);
     const colors = ["#ff5252", "#ffd740", "#69f0ae", "#40c4ff", "#e040fb"];
-    let burstX, burstY;
-    for (let n = 0; n < 150; n++) {
-      if (n % 30 === 0) { burstX = random(0.15, 0.85) * innerWidth; burstY = random(0.15, 0.6) * innerHeight; }
-      const bit = document.createElement("div");
-      bit.className = "particle";
-      const size = random(7, 13);
-      bit.style.width = bit.style.height = size + "px";
-      bit.style.background = effect === "goldRain" ? "#ffd23f" : colors[n % colors.length];
-      bit.style.borderRadius = effect === "confetti" ? "2px" : "50%";
-      let frames, delay;
-      if (effect === "fireworks") {
-        const angle = random(0, Math.PI * 2), far = random(40, 170);
-        bit.style.left = burstX + "px";
-        bit.style.top = burstY + "px";
-        frames = [{ transform: "translate(0, 0)", opacity: 1 },
-                  { transform: `translate(${Math.cos(angle) * far}px, ${Math.sin(angle) * far}px)`, opacity: 0 }];
-        delay = Math.floor(n / 30) * 350;
-      } else {
-        bit.style.left = random(0, innerWidth) + "px";
-        bit.style.top = "-20px";
-        frames = [{ transform: "translate(0, 0) rotate(0deg)" },
-                  { transform: `translate(${random(-80, 80)}px, ${innerHeight + 40}px) rotate(${random(180, 900)}deg)` }];
-        delay = random(0, 900);
+    const px = n => n + "px";
+    // something that falls from the top of the screen
+    const fall = (style, spin, slowest) => particle(
+      { left: px(random(0, innerWidth)), top: "-60px", ...style },
+      [{ transform: "translate(0, 0) rotate(0deg)" },
+       { transform: `translate(${random(-90, 90)}px, ${innerHeight + 120}px) rotate(${spin}deg)` }],
+      { duration: random(1200, slowest), delay: random(0, 1200) });
+    const box = (size, more) => ({ width: px(size), height: px(size), ...more });
+
+    for (let n = 0; n < 120; n++) {
+      if (effect === "confetti") fall(box(random(7, 13), { background: colors[n % 5] }), random(180, 900), 2400);
+      if (effect === "goldRain") fall(box(random(9, 16), { background: "radial-gradient(#fff3a8, #e0a100)", borderRadius: "50%" }), 0, 2000);
+      if (effect === "gemRain") fall(box(random(10, 20), { background: "linear-gradient(135deg, #fff, #5fd8ff, #c9f6ff)",
+                                     clipPath: "polygon(50% 0, 100% 35%, 50% 100%, 0 35%)" }), random(-60, 60), 2400);
+      if (effect === "snow") fall({ color: "#fff", fontSize: px(random(14, 34)) }, random(90, 360), 4200).textContent = "\u2744";
+      if (effect === "hearts") particle(
+        { left: px(random(0, innerWidth)), top: px(innerHeight), color: colors[n % 2 ? 0 : 4], fontSize: px(random(18, 42)) },
+        [{ transform: "translate(0, 0)", opacity: 1 },
+         { transform: `translate(${random(-80, 80)}px, ${-random(0.6, 1.1) * innerHeight}px)`, opacity: 0 }],
+        { duration: random(1800, 3200), delay: random(0, 1200) }).textContent = "\u2665";
+    }
+
+    if (effect === "fireworks") {
+      for (let burst = 0; burst < 6; burst++) {
+        const x = random(0.15, 0.85) * innerWidth, y = random(0.15, 0.6) * innerHeight;
+        for (let n = 0; n < 30; n++) {
+          const angle = n / 30 * Math.PI * 2, far = random(80, 160);
+          particle(box(8, { left: px(x), top: px(y), background: colors[burst % 5], borderRadius: "50%" }),
+            [{ transform: "translate(0, 0)", opacity: 1 },
+             { transform: `translate(${Math.cos(angle) * far}px, ${Math.sin(angle) * far}px)`, opacity: 0 }],
+            { duration: 1100, delay: burst * 330 });
+        }
       }
-      document.body.appendChild(bit);
-      bit.animate(frames, { duration: random(900, 2200), delay: delay, fill: "both" })
-         .onfinish = () => bit.remove();
+    }
+
+    if (effect === "lightning") {
+      for (let strike = 0; strike < 4; strike++) {
+        // a soft flash, spaced out so the screen doesn't blink quickly
+        particle({ left: "0", top: "0", width: "100vw", height: "100vh", background: "#cfe0ff" },
+          [{ opacity: 0 }, { opacity: 0.35, offset: 0.2 }, { opacity: 0 }], { duration: 500, delay: strike * 700 });
+        particle({ left: px(random(0.1, 0.8) * innerWidth), top: "0", width: "90px", height: "75vh", background: "#fff36b",
+                   clipPath: "polygon(55% 0, 80% 0, 55% 40%, 75% 40%, 15% 100%, 40% 52%, 20% 52%)" },
+          [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: 600, delay: strike * 700 });
+      }
+    }
+
+    if (effect === "portal") {
+      for (let ring = 0; ring < 9; ring++) {
+        particle(box(120, { left: px(innerWidth / 2 - 60), top: px(innerHeight / 2 - 60), borderRadius: "50%",
+                            border: "8px dashed " + colors[ring % 5] }),
+          [{ transform: "scale(0) rotate(0deg)", opacity: 1 }, { transform: "scale(8) rotate(300deg)", opacity: 0 }],
+          { duration: 1800, delay: ring * 220 });
+      }
     }
   }
+
+  // All the tokens an account has ever won.
+  // Accounts made before the leaderboard: what they have now + what they spent.
+  function totalEarned(account) {
+    if (account.earned !== undefined) return account.earned;
+    const everything = { ...skins, ...boards, ...effects };
+    return account.owned.reduce((sum, id) => sum + everything[id].price, account.tokens);
+  }
+
+  function showRanks() {
+    const players = Object.entries(loadAccounts())
+      .sort(([, a], [, b]) => totalEarned(b) - totalEarned(a));   // biggest first
+    const list = document.getElementById("ranksList");
+    list.innerHTML = "";
+    if (players.length === 0) list.textContent = "No players yet. Log in to join!";
+    players.slice(0, 10).forEach(([key, player], place) => {
+      const row = document.createElement("div");
+      row.className = "item" + (key === currentKey() ? " me" : "");
+      const name = document.createElement("span");
+      name.textContent = (["\u{1F947}", "\u{1F948}", "\u{1F949}"][place] || place + 1 + ".") + " " + player.name;
+      const score = document.createElement("div");
+      score.textContent = totalEarned(player) + " tokens";
+      row.append(name, score);
+      list.appendChild(row);
+    });
+  }
+
+  document.getElementById("ranksButton").onclick = () => { showRanks(); document.getElementById("ranksBox").showModal(); };
+  document.getElementById("ranksClose").onclick = () => document.getElementById("ranksBox").close();
 
   // Builds the list of things to buy
   function showShop() {
@@ -1007,20 +1226,45 @@
       : "Log in to buy things and earn tokens.";
     const list = document.getElementById("shopList");
     list.innerHTML = "";
-    for (const [kind, things] of [["skin", skins], ["effect", effects]]) {
+    const add = (tag, text, className) => {
+      const element = document.createElement(tag);
+      element.textContent = text;
+      if (className) element.className = className;
+      list.appendChild(element);
+      return element;
+    };
+
+    add("h3", "Combos (earn more)");
+    for (const combo of combos) {
+      const items = Object.entries(combo.needs).map(([kind, id]) =>
+        kinds[kind][1][id].name + (kind === "skin" ? " pieces" : kind === "board" ? " board" : ""));
+      add("div", combo.boost + "x " + combo.name + ": " + items.join(" + "),
+          "item combo" + (activeCombo(me) === combo ? " active" : ""));
+    }
+
+    for (const [kind, [title, things]] of Object.entries(kinds)) {
+      add("h3", title);
+      const free = kind === "effect" ? "none" : "classic";
       for (const [id, thing] of Object.entries(things)) {
         const owned = thing.price === 0 || (me && me.owned.includes(id));
-        const using = me ? me[kind] === id : thing.price === 0;
-        const row = document.createElement("div");
-        row.className = "item";
+        const using = ((me && me[kind]) || free) === id;
+        const row = add("div", "", "item");
         if (kind === "skin") {
-          const preview = new Image();
-          preview.src = drawing("White", "Knight", id);
-          preview.alt = "";
-          row.appendChild(preview);
+          for (const team of ["White", "Black"]) {
+            const preview = new Image();
+            preview.src = drawing(team, "Knight", id);
+            preview.alt = "";
+            row.appendChild(preview);
+          }
+        }
+        if (kind === "board") {
+          const swatch = document.createElement("div");
+          swatch.className = "swatch";
+          swatch.style.background = `linear-gradient(90deg, ${thing.light} 50%, ${thing.dark} 50%)`;
+          row.appendChild(swatch);
         }
         const label = document.createElement("span");
-        label.textContent = thing.name + (kind === "skin" ? " pieces" : "");
+        label.textContent = thing.name;
         const button = document.createElement("button");
         button.textContent = using ? "Using" : owned ? "Use" : "Buy: " + thing.price;
         button.disabled = !me || using || (!owned && me.tokens < thing.price);
@@ -1039,7 +1283,6 @@
           else showShop();
         };
         row.append(label, button);
-        list.appendChild(row);
       }
     }
   }
@@ -1070,7 +1313,7 @@
 
     const key = "player:" + name.toLowerCase();
     const all = loadAccounts();
-    if (!all[key]) all[key] = { name: name, pin: scramble(pin), tokens: 0, owned: [], skin: "classic", effect: "none" };
+    if (!all[key]) all[key] = { name: name, pin: scramble(pin), tokens: 0, owned: [], skin: "classic", board: "classic", effect: "none" };
     else if (all[key].pin !== scramble(pin)) { error.textContent = "Wrong PIN for that name."; return; }
     saveAccounts(all);
     localStorage.setItem("chessUser", key);
