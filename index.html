@@ -64,9 +64,9 @@
   #moves .current, #moves .current:hover { background: #f6f669; color: #222; font-weight: bold; }
 
   /* account, login box and shop */
-  #account { display: flex; align-items: center; gap: 8px; }
-  #who { flex: 1; min-width: 0; font-weight: 600; }
-  #account button { padding: 6px 10px; }
+  #account { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #who { flex-basis: 100%; font-weight: 600; }
+  #account button { flex: 1; padding: 6px 10px; }
   dialog { width: min(360px, 100vw - 24px); max-height: calc(100vh - 24px); padding: 18px; color: #f2f2f2;
            background: #5c5c5c; border: 1px solid #8c8c8c; border-radius: 12px; }
   dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
@@ -76,13 +76,52 @@
   #loginError { color: #ffd0d0; }
   .item { display: flex; align-items: center; gap: 10px; padding: 8px; background: #404040; border-radius: 8px; }
   .item img { width: 36px; height: 36px; background: #9a8c7c; border-radius: 6px; }
-  .swatch { width: 72px; height: 36px; border-radius: 6px; }
-  #shopList h3 { margin: 6px 0 0; font-size: 16px; }
-  .combo.active { background: #5b8c3e; font-weight: bold; }
   .item span { flex: 1; }
-  #shopList, #ranksList { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+  #ranksList { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+
+  /* the shop: a big window where only the cards scroll */
+  #shopBox { width: min(760px, 100vw - 16px); height: min(680px, 100vh - 16px); max-width: none; max-height: none;
+             padding: 0; overflow: hidden; border-radius: 16px; background: #4f4f4f; color-scheme: dark; }
+  #shopBox[open] { display: flex; flex-direction: column; }
+  #shopHead { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: #3c3c3c; }
+  #shopHead h2 { font-size: 22px; color: #fff; white-space: nowrap; }
+  #shopInfo { flex: 1; font-size: 14px; color: #ffe28a; font-weight: 600; text-align: right; }
+  #shopClose { padding: 6px 12px; }
+  #shopTabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 10px 12px; }
+  #shopTabs button { padding: 8px 4px; border-radius: 20px; }
+  #shopTabs button.active { background: #5b8c3e; border-color: #9bd174; }
+  #shopList { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 10px; align-content: start;
+              grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); padding: 2px 12px 14px; }
+  #shopList.wide { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  .card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; text-align: center;
+          background: #3f3f3f; border: 2px solid #666; border-radius: 12px; }
+  .card.using { border-color: #9bd174; background: #44573a; }
+  .card strong { flex: 1; font-size: 14px; }
+  .card button { width: 100%; padding: 7px 4px; font-size: 14px; }
+  .card small { font-size: 13px; color: #d5d5d5; }
+  .preview { display: flex; align-items: center; justify-content: center; width: 100%; height: 72px;
+             border-radius: 8px; background: #9a8c7c; font-size: 38px; }
+  .preview img { width: 50%; height: 100%; }
+  .swatch { width: 72px; height: 72px; border-radius: 6px; }
+  .boost { font-size: 22px; font-weight: bold; color: #ffe28a; }
   .item.me { background: #5b8c3e; font-weight: bold; }
   .particle { position: fixed; pointer-events: none; z-index: 20; }
+
+  /* quests and the event wheel */
+  #eventRow { display: flex; gap: 8px; }
+  #eventRow button { flex: 1; padding: 6px 10px; }
+  #questList { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+  #wheelArea { position: relative; width: 230px; height: 230px; margin: 14px auto; }
+  #wheel { position: absolute; inset: 0; border-radius: 50%; border: 6px solid #ffd23f;
+           background: conic-gradient(#c62f36 0 72deg, #2e7448 0 144deg, #3f6fc4 0 216deg,
+                                      #7b4bb3 0 288deg, #d98a1f 0);
+           transition: transform 4s cubic-bezier(0.15, 0.8, 0.2, 1); }
+  #wheel span { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px;
+                font-size: 30px; line-height: 40px; text-align: center; }
+  #pointer { position: absolute; left: 50%; top: -12px; margin-left: -12px; z-index: 1;
+             border: 12px solid transparent; border-top: 22px solid #fff; border-bottom: 0; }
+  #wheelBox p { text-align: center; margin: 8px 0; }
+  #wheelBox button { width: 100%; margin-top: 8px; }
 
   /* phones: put the panel under the board */
   @media (max-width: 700px) {
@@ -104,6 +143,10 @@
       <button id="ranksButton">Ranks</button>
       <button id="shopButton">Shop</button>
       <button id="loginButton">Log in</button>
+    </div>
+    <div id="eventRow">
+      <button id="questButton">&#128220; Quests</button>
+      <button id="wheelButton">&#127876; Event wheel</button>
     </div>
     <h2 id="status"></h2>
     <div id="controls">
@@ -145,10 +188,29 @@
 </dialog>
 
 <dialog id="shopBox">
-  <h2>Shop</h2>
-  <p id="shopInfo"></p>
+  <div id="shopHead">
+    <h2>&#128722; Shop</h2>
+    <span id="shopInfo"></span>
+    <button id="shopClose" aria-label="Close">&#10005;</button>
+  </div>
+  <div id="shopTabs"></div>
   <div id="shopList"></div>
-  <button id="shopClose">Close</button>
+</dialog>
+
+<dialog id="questBox">
+  <h2>Quests</h2>
+  <p id="questInfo"></p>
+  <div id="questList"></div>
+  <button id="questClose">Close</button>
+</dialog>
+
+<dialog id="wheelBox">
+  <h2>&#127876; Christmas event wheel</h2>
+  <p id="wheelInfo"></p>
+  <div id="wheelArea"><div id="pointer"></div><div id="wheel"></div></div>
+  <p id="wheelResult"></p>
+  <button id="spinButton">Spin (5 gems)</button>
+  <button id="wheelClose">Close</button>
 </dialog>
 <script>
   // =============== PART 1: THE GAME'S MEMORY ===============
@@ -387,7 +449,82 @@
     garden:  { name: "Enchanted Garden", price: 180, extra: "garden",
                White: ["#ffd9dc", "#e99ab3", "#5e3f74", "#5e3f74"], Black: ["#666cab", "#3f437d", "#1c1e45", "#cdb8ff"] },
     diamond: { name: "Diamond vs Obsidian", price: 200, extra: "gem",
-               White: ["#ffffff", "#8fe9ff", "#1b6f8f", "#1b6f8f"], Black: ["#7a6a99", "#0d0816", "#000000", "#cdb8ff"] }
+               White: ["#ffffff", "#8fe9ff", "#1b6f8f", "#1b6f8f"], Black: ["#7a6a99", "#0d0816", "#000000", "#cdb8ff"] },
+    emerald: { name: "Emerald vs Ruby", price: 90, extra: "gem",
+               White: ["#b9f6ca", "#2fb36b", "#0c4a2a", "#0c4a2a"], Black: ["#e0455a", "#8c0f24", "#3d0410", "#ffc2cc"] },
+    sunset:  { name: "Sunrise vs Dusk", price: 60,
+               White: ["#ffe29a", "#ff8a5c", "#7a2e12", "#7a2e12"], Black: ["#7b5bd6", "#3a2475", "#170a38", "#ffb3d1"] },
+    toxic:   { name: "Toxic Lime vs Orange", price: 110, extra: "glow",
+               White: ["#24360d", "#111a05", "#b6ff2e", "#b6ff2e"], Black: ["#3d2206", "#1d0f02", "#ff9a1f", "#ff9a1f"] },
+    royal:   { name: "Royal Blue vs Crimson", price: 140, extra: "shine",
+               White: ["#7aa7ff", "#2a52c9", "#0c1c54", "#ffd86b"], Black: ["#c8324a", "#7d0f24", "#360410", "#ffd86b"] },
+    robot:   { name: "Steel Robots vs Rust Robots", price: 170, extra: "robot",
+               White: ["#eef3f7", "#9fb0bf", "#2c3a47", "#00b7ff"], Black: ["#b8743f", "#6e3b1a", "#2b1406", "#ffe24a"] },
+    // only from the event wheel. Colours: main, leaves, cookie, trim, outline, snow base
+    xmasPieces: { name: "Christmas", price: 0, event: true, extra: "xmas",
+                  White: ["#e0333c", "#2f9e52", "#d8934a", "#ffffff", "#4a1f14", "#ffffff"],
+                  Black: ["#3157c9", "#12707c", "#74401f", "#cfdcff", "#0b1030", "#2b2f55"] }
+  };
+
+  // The Christmas set: Santa, gingerbread queen, candy cane, presents, tree and lollipop
+  function christmas(type, [main, leaves, cookie, trim, line, snow]) {
+    const gold = "#ffd23f";
+    const dot = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="none"/>`;
+    const box = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${fill}"/>`;
+    const path = (d, fill) => `<path d="${d}" fill="${fill}"/>`;
+    const icing = d => `<path d="${d}" fill="none" stroke="#fff" stroke-width="2.5"/>`;
+    const art = {
+      King: path("M28 85 C28 66 36 55 50 55 C64 55 72 66 72 85 Z", main)
+        + box(30, 71, 40, 8, "#26211f") + box(44, 70, 12, 10, gold)
+        + `<circle cx="50" cy="40" r="15" fill="#f6c9a6"/>`
+        + path("M34 40 Q32 57 42 61 Q45 69 50 66 Q55 69 58 61 Q68 57 66 40 Q58 50 50 46 Q42 50 34 40 Z", "#fff")
+        + dot(44, 38, 2.2, line) + dot(56, 38, 2.2, line) + dot(50, 43.5, 3.2, "#e8766a")
+        + path("M34 30 C36 13 48 4 62 8 C73 12 77 21 77 32 C72 24 67 23 66 30 Z", main)
+        + box(32, 26, 36, 9, "#fff") + `<circle cx="77" cy="33" r="6" fill="#fff"/>`,
+      Queen: path("M40 40 L22 45 Q14 51 23 57 L38 55 L34 72 Q27 85 40 85 Q46 85 50 72 Q54 85 60 85 Q73 85 66 72 L62 55 L77 57 Q86 51 78 45 L60 40 Z", cookie)
+        + `<circle cx="50" cy="30" r="16" fill="${cookie}"/>`
+        + path("M37 18 L34 3 L43 11 L50 1 L57 11 L66 3 L63 18 Q50 13 37 18 Z", gold)
+        + dot(44, 28, 2.6, "#fff") + dot(56, 28, 2.6, "#fff") + icing("M43 35 Q50 41 57 35")
+        + dot(50, 51, 3.4, main) + dot(50, 61, 3.4, leaves)
+        + icing("M24 47 l4 3 l-2 5 M76 47 l-4 3 l2 5 M36 78 q5 -5 11 0 M53 78 q6 -5 11 0"),
+      Pawn: ["#4a1f14", trim, main].map((colour, k) =>
+          `<path d="M57 84 V43 C57 26 33 26 33 43 V49" fill="none" stroke="${k === 0 ? line : colour}"
+             stroke-width="${k === 0 ? 18 : 12}" stroke-linecap="${k === 2 ? "butt" : "round"}" ${k === 2 ? 'stroke-dasharray="7 7"' : ""}/>`).join(""),
+      Rook: box(27, 57, 46, 28, main) + box(24, 49, 52, 10, main) + box(45, 49, 10, 36, gold)
+        + box(33, 29, 34, 20, leaves) + box(46, 29, 8, 20, gold)
+        + path("M50 29 C40 12 26 24 50 29 C74 24 60 12 50 29 Z", gold),
+      Bishop: box(44, 74, 12, 11, "#8a5a2b")
+        + path("M50 14 L66 36 H59 L73 56 H64 L79 77 H21 L36 56 H27 L41 36 H34 Z", leaves)
+        + path("M50 2 L53 10 L61 10 L55 15 L57 23 L50 18 L43 23 L45 15 L39 10 L47 10 Z", gold)
+        + dot(45, 36, 3.5, main) + dot(58, 50, 3.5, trim) + dot(40, 58, 3.5, gold)
+        + dot(52, 68, 3.5, main) + dot(66, 70, 3.5, gold) + dot(33, 71, 3.5, trim),
+      Knight: box(45.5, 54, 9, 31, "#fff")
+        + `<circle cx="50" cy="35" r="27" fill="${trim}"/>`
+        + `<path d="M50 35 a4 4 0 0 1 8 0 a8 8 0 0 1 -16 0 a12 12 0 0 1 24 0 a16 16 0 0 1 -32 0 a20 20 0 0 1 40 0"
+             fill="none" stroke="${main}" stroke-width="5.5"/>`
+        + path("M50 68 L34 60 V77 Z M50 68 L66 60 V77 Z", leaves) + `<circle cx="50" cy="68" r="4" fill="${gold}"/>`
+    };
+    return `<g stroke="${line}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+      ${art[type]}<path d="M21 96 V90 Q23 83 33 83 H67 Q77 83 79 90 V96 Z" fill="${snow}"/></g>`;
+  }
+
+  // The Robot set: boxy heads, antennas and glowing eyes
+  const eyes = (y, gap) => `<path class="detail" d="M${50 - gap} ${y}h4 M${46 + gap} ${y}h4" fill="none" style="stroke-width:5"/>`;
+  const robot = {
+    Pawn: `<path d="M38 78 L42 62 H58 L62 78 Z"/><rect x="33" y="39" width="34" height="24" rx="6"/>
+           <path d="M50 39 V31" fill="none"/><circle cx="50" cy="28" r="4"/>` + eyes(51, 7),
+    Rook: `<rect x="33" y="40" width="34" height="38" rx="3"/><path d="M28 42 V22 H39 V30 H45 V22 H55 V30 H61 V22 H72 V42 Z"/>
+           <path class="detail" d="M42 62 H58 M42 69 H58" fill="none"/>` + eyes(51, 8),
+    Knight: `<path d="M38 78 L42 56 L26 56 V36 L44 24 L44 12 L54 22 H68 V56 L62 78 Z"/>
+             <path class="detail" d="M28 49 H44" fill="none"/>` + eyes(36, 3),
+    Bishop: `<path d="M38 78 L42 56 H58 L62 78 Z"/><path d="M33 56 V36 L50 16 L67 36 V56 Z"/><circle cx="50" cy="13" r="5"/>
+             <path class="detail" d="M58 28 L46 40" fill="none"/>` + eyes(48, 8),
+    Queen: `<path d="M36 78 L40 58 H60 L64 78 Z"/><path d="M28 58 L20 24 L36 38 L50 16 L64 38 L80 24 L72 58 Z"/>
+            <circle cx="20" cy="21" r="5"/><circle cx="50" cy="13" r="5"/><circle cx="80" cy="21" r="5"/>` + eyes(48, 9),
+    King: `<path d="M36 78 L40 60 H60 L64 78 Z"/><rect x="26" y="30" width="48" height="31" rx="7"/>
+           <path d="M45 30 V22 H35 V13 H45 V4 H55 V13 H65 V22 H55 V30 Z"/>
+           <rect x="20" y="39" width="6" height="13" rx="2"/><rect x="74" y="39" width="6" height="13" rx="2"/>
+           <path class="detail" d="M39 53 H61" fill="none"/>` + eyes(42, 10)
   };
 
   // Pixel pieces are drawn with little squares on a 16 x 16 grid: each # is one square.
@@ -439,9 +576,12 @@
         <path d="${shade}" fill="#000" opacity="0.22"/>`;
       // the line across the queen and king, above the foot
       if (type === "Queen" || type === "King") art +=`<path d="M15.5 75 H84.5" stroke="${line}" stroke-width="3"/>`;
+    } else if (style.extra === "xmas") {
+      art = christmas(type, style[team]);
     } else {
-      const hasOwnFoot = type === "Queen" || type === "King" || type === "Pawn";
-      const body = (style.extra === "garden" ? garden : shapes)[type] + (hasOwnFoot ? "" : base);
+      const hasOwnFoot = style.extra !== "robot" && (type === "Queen" || type === "King" || type === "Pawn");
+      const set = style.extra === "garden" ? garden : style.extra === "robot" ? robot : shapes;
+      const body = set[type] + (hasOwnFoot ? "" : base);
       const glow = style.extra === "glow"
         ? `<g fill="none" stroke="${line}" stroke-width="11" opacity="0.35" stroke-linejoin="round">${body}</g>` : "";
       let extra = "";
@@ -457,8 +597,9 @@
 
     // make every piece wider, and lift the short pawn to the middle of its square
     const pixel = style.extra === "pixel";
-    const wider = pixel ? 1.1 : 1.15;
-    const lift = type === "Pawn" && !pixel ? (style.extra === "garden" ? -10 : -7) : 0;
+    const xmas = style.extra === "xmas";
+    const wider = pixel ? 1.1 : xmas ? 1.05 : 1.15;
+    const lift = type === "Pawn" && !pixel && !xmas ?(style.extra === "garden" ? -10 : -7) : 0;
     art = `<g transform="translate(50 ${lift}) scale(${wider} 1) translate(-50 0)">${art}</g>`;
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
@@ -732,7 +873,9 @@
     }
 
     showStatus();
+    const questDone = countQuests(before, from, move);
     rewardWin();
+    if (questDone) statusText.textContent += " Quest complete!";
     draw();
     if (!dropped) slide(from, move.to);                                  // a dragged piece is already there
     if (move.rookFrom !== undefined) slide(move.rookFrom, move.rookTo);  // castling moves the rook too
@@ -1031,6 +1174,12 @@
   const rewards = { 2: 10, 3: 25 };      // tokens for beating each bot level
   const effects = {
     none:      { name: "No effect", price: 0 },
+    bubbles:   { name: "Bubbles",   price: 25 },
+    petals:    { name: "Flower petals", price: 40 },
+    balloons:  { name: "Balloon party", price: 55 },
+    stars:     { name: "Star shower", price: 70 },
+    meteors:   { name: "Meteor strike", price: 115 },
+    rainbow:   { name: "Rainbow wave", price: 140 },
     confetti:  { name: "Confetti",  price: 20 },
     snow:      { name: "Snowfall",  price: 30 },
     hearts:    { name: "Floating hearts", price: 45 },
@@ -1038,7 +1187,8 @@
     goldRain:  { name: "Gold rain", price: 80 },
     gemRain:   { name: "Diamond shower", price: 100 },
     lightning: { name: "Lightning storm", price: 110 },
-    portal:    { name: "Galaxy portal", price: 130 }
+    portal:    { name: "Galaxy portal", price: 130 },
+    xmasGifts: { name: "Santa's delivery", price: 0, event: true }
   };
   const boards = {
     classic:   { name: "Wood",     price: 0,   light: "#f0d9b5", dark: "#b58863" },
@@ -1047,15 +1197,33 @@
     bubblegum: { name: "Candy",    price: 60,  light: "#ffe6f1", dark: "#e877ab" },
     midnight:  { name: "Midnight", price: 80,  light: "#8f96b8", dark: "#2c2f52" },
     lava:      { name: "Lava",     price: 100, light: "#ffb45c", dark: "#7a1f16" },
-    crystal:   { name: "Diamond",  price: 150, light: "#eafcff", dark: "#59b9d6", shiny: true }
+    crystal:   { name: "Diamond",  price: 150, light: "#eafcff", dark: "#59b9d6", shiny: true },
+    mint:        { name: "Mint",     price: 25,  light: "#effff7", dark: "#6fbf9b" },
+    choco:       { name: "Chocolate", price: 35, light: "#f3dfc4", dark: "#6b3f26" },
+    marble:      { name: "Marble",   price: 70,  light: "#f4f2ee", dark: "#8d9199", shiny: true },
+    sunsetBoard: { name: "Sunset",   price: 75,  light: "#ffe0b0", dark: "#d9606a" },
+    steel:       { name: "Steel",    price: 90,  light: "#d7dee4", dark: "#657482", shiny: true },
+    slime:       { name: "Slime",    price: 95,  light: "#e6ffa8", dark: "#4f7d1d" },
+    nebula:      { name: "Nebula",   price: 120, light: "#c7b6f2", dark: "#3d2a73" },
+    royalBoard:  { name: "Royal",    price: 130, light: "#f7e7b4", dark: "#2b3f8f", shiny: true },
+    xmasBoard: { name: "Christmas", price: 0, event: true, light: "#f7ecd5", dark: "#9c2f38" },
+    snowNight: { name: "Snowy night", price: 0, event: true, light: "#eef4ff", dark: "#51699c" }
   };
   const kinds = { skin: ["Pieces", skins], board: ["Boards", boards], effect: ["Win effects", effects] };
 
   // Use the right things together to earn more. Only the best one counts.
   const combos = [
     { boost: 3,    name: "Diamond King",   needs: { skin: "diamond", board: "crystal", effect: "gemRain" } },
+    { boost: 2.5,  name: "Royal Court",    needs: { skin: "royal", board: "royalBoard", effect: "rainbow" } },
+    { boost: 2.5,  name: "Deep Space",     needs: { skin: "galaxy", board: "nebula", effect: "meteors" } },
+    { boost: 2,    name: "Merry Christmas", needs: { skin: "xmasPieces", board: "xmasBoard" } },
     { boost: 2,    name: "Gold + Diamond", needs: { skin: "gold", board: "crystal" } },
+    { boost: 1.75, name: "Robot Factory",  needs: { skin: "robot", board: "steel", effect: "lightning" } },
+    { boost: 1.75, name: "Toxic Spill",    needs: { skin: "toxic", board: "slime", effect: "bubbles" } },
     { boost: 1.5,  name: "Sweet Tooth",    needs: { skin: "candy", board: "bubblegum" } },
+    { boost: 1.5,  name: "Garden Party",   needs: { skin: "garden", board: "mint", effect: "petals" } },
+    { boost: 1.5,  name: "Treasure Hunt",  needs: { skin: "emerald", board: "marble" } },
+    { boost: 1.25, name: "Golden Hour",    needs: { skin: "sunset", board: "sunsetBoard" } },
     { boost: 1.25, name: "Winter",         needs: { skin: "ice", effect: "snow" } }
   ];
   const activeCombo = me => me && combos.find(combo =>
@@ -1088,7 +1256,7 @@
     const me = currentAccount();
     const combo = activeCombo(me);
     document.getElementById("who").textContent = me
-      ? me.name + " - " + me.tokens + " tokens" + (combo ? " (" + combo.boost + "x)" : "") : "Guest";
+      ? me.name + " - " + me.tokens + " tokens, " + (me.gems || 0) + " gems" + (combo ? " (" + combo.boost + "x)" : "") : "Guest";
     document.getElementById("loginButton").textContent = me ? "Log out" : "Log in";
 
     const board = boards[(me && me.board) || "classic"];
@@ -1153,6 +1321,37 @@
         [{ transform: "translate(0, 0)", opacity: 1 },
          { transform: `translate(${random(-80, 80)}px, ${-random(0.6, 1.1) * innerHeight}px)`, opacity: 0 }],
         { duration: random(1800, 3200), delay: random(0, 1200) }).textContent = "\u2665";
+      if (effect === "xmasGifts") fall({ color: "#fff", fontSize: px(random(18, 38)) }, random(-90, 90), 3800)
+        .textContent = ["\u{1F381}", "\u{1F384}", "\u2744", "\u{1F36D}", "\u2744"][n % 5];
+      if (effect === "petals") fall(box(random(10, 18), { background: ["#ff9ec4", "#ffd1e3", "#fff"][n % 3], borderRadius: "100% 0" }),
+                                    random(-360, 360), 4200);
+      if (effect === "stars") fall({ color: ["#ffd740", "#fff", "#8fe9ff"][n % 3], fontSize: px(random(16, 36)) },
+                                   random(-180, 180), 2600).textContent = "\u2605";
+      // bubbles and balloons float up from the bottom
+      if ((effect === "bubbles" || effect === "balloons") && n < (effect === "balloons" ? 40 : 90)) {
+        const bit = particle({ left: px(random(0, innerWidth)), top: px(innerHeight),
+            ...(effect === "bubbles" ? box(random(12, 44), { border: "2px solid #bfefff", borderRadius: "50%",
+                                                             background: "rgba(190, 235, 255, 0.25)" })
+                                     : { fontSize: px(random(34, 62)) }) },
+          [{ transform: "translate(0, 0)" },
+           { transform: `translate(${random(-100, 100)}px, ${-innerHeight - 140}px)` }],
+          { duration: random(2200, 4200), delay: random(0, 1200) });
+        if (effect === "balloons") bit.textContent = "\u{1F388}";
+      }
+      if (effect === "meteors" && n < 30) particle(
+        { left: px(random(0.2, 1.3) * innerWidth), top: "-40px", width: "110px", height: "8px", borderRadius: "8px",
+          background: "linear-gradient(90deg, #fff6c2, #ff7a18, transparent)" },
+        [{ transform: "translate(0, 0) rotate(-45deg)" },
+         { transform: `translate(${-innerHeight - 100}px, ${innerHeight + 100}px) rotate(-45deg)` }],
+        { duration: random(700, 1300), delay: random(0, 2000) });
+    }
+
+    if (effect === "rainbow") {
+      ["#ff5252", "#ff9f40", "#ffd740", "#69f0ae", "#40c4ff", "#7c6cff", "#e040fb"].forEach((colour, k) =>
+        particle({ left: "-30vw", top: "0", width: "30vw", height: "100vh", background: colour, opacity: 0 },
+          [{ transform: "translateX(0) skewX(-15deg)", opacity: 0.5 },
+           { transform: "translateX(160vw) skewX(-15deg)", opacity: 0.5 }],
+          { duration: 1800, delay: k * 140 }));
     }
 
     if (effect === "fireworks") {
@@ -1218,72 +1417,114 @@
   document.getElementById("ranksButton").onclick = () => { showRanks(); document.getElementById("ranksBox").showModal(); };
   document.getElementById("ranksClose").onclick = () => document.getElementById("ranksBox").close();
 
-  // Builds the list of things to buy
+  const effectIcons = { none: "\u{1F6AB}", bubbles: "\u{1FAE7}", petals: "\u{1F338}", balloons: "\u{1F388}",
+    stars: "\u2B50", meteors: "\u2604\uFE0F", rainbow: "\u{1F308}", confetti: "\u{1F38A}", snow: "\u2744\uFE0F",
+    hearts: "\u{1F496}", fireworks: "\u{1F386}", goldRain: "\u{1FA99}", gemRain: "\u{1F48E}",
+    lightning: "\u26A1", portal: "\u{1F300}", xmasGifts: "\u{1F381}" };
+  let shopTab = "skin";   // which page of the shop you are on
+
+  const isOwned = (me, kind, id) => {
+    const thing = kinds[kind][1][id];
+    return (thing.price === 0 && !thing.event) || Boolean(me && me.owned.includes(id));
+  };
+
+  // a new element with a class and some text
+  const make = (tag, className, text = "") => {
+    const element = document.createElement(tag);
+    element.className = className;
+    element.textContent = text;
+    return element;
+  };
+
+  // Builds the page of the shop you picked
   function showShop() {
     const me = currentAccount();
-    document.getElementById("shopInfo").textContent = me
-      ? "You have " + me.tokens + " tokens. Beat level 2 for 10, level 3 for 25."
-      : "Log in to buy things and earn tokens.";
-    const list = document.getElementById("shopList");
-    list.innerHTML = "";
-    const add = (tag, text, className) => {
-      const element = document.createElement(tag);
-      element.textContent = text;
-      if (className) element.className = className;
-      list.appendChild(element);
-      return element;
-    };
+    document.getElementById("shopInfo").textContent = me ? me.tokens + " tokens" : "Log in to buy";
 
-    add("h3", "Combos (earn more)");
-    for (const combo of combos) {
-      const items = Object.entries(combo.needs).map(([kind, id]) =>
-        kinds[kind][1][id].name + (kind === "skin" ? " pieces" : kind === "board" ? " board" : ""));
-      add("div", combo.boost + "x " + combo.name + ": " + items.join(" + "),
-          "item combo" + (activeCombo(me) === combo ? " active" : ""));
+    const tabs = document.getElementById("shopTabs");
+    tabs.innerHTML = "";
+    for (const [id, title] of [["skin", "Pieces"], ["board", "Boards"], ["effect", "Effects"], ["combo", "Combos"]]) {
+      const tab = make("button", id === shopTab ? "active" : "", title);
+      tab.onclick = () => { shopTab = id; showShop(); document.getElementById("shopList").scrollTop = 0; };
+      tabs.appendChild(tab);
     }
 
-    for (const [kind, [title, things]] of Object.entries(kinds)) {
-      add("h3", title);
-      const free = kind === "effect" ? "none" : "classic";
-      for (const [id, thing] of Object.entries(things)) {
-        const owned = thing.price === 0 || (me && me.owned.includes(id));
-        const using = ((me && me[kind]) || free) === id;
-        const row = add("div", "", "item");
-        if (kind === "skin") {
-          for (const team of ["White", "Black"]) {
-            const preview = new Image();
-            preview.src = drawing(team, "Knight", id);
-            preview.alt = "";
-            row.appendChild(preview);
-          }
+    const list = document.getElementById("shopList");
+    const scrolled = list.scrollTop;    // stay where you were after buying
+    list.innerHTML = "";
+    list.className = shopTab === "combo" ? "wide" : "";
+    if (shopTab === "combo") showCombos(me, list);
+    else showThings(me, list, shopTab);
+    list.scrollTop = scrolled;
+  }
+
+  function showThings(me, list, kind) {
+    const free = kind === "effect" ? "none" : "classic";
+    for (const [id, thing] of Object.entries(kinds[kind][1])) {
+      const owned = isOwned(me, kind, id);
+      const using = ((me && me[kind]) || free) === id;
+      const card = make("div", "card" + (using ? " using" : ""));
+
+      const preview = make("div", "preview", kind === "effect" ? effectIcons[id] : "");
+      if (kind === "skin") {
+        for (const team of ["White", "Black"]) {
+          const image = new Image();
+          image.src = drawing(team, thing.event ? "King" : "Knight", id);
+          image.alt = "";
+          preview.appendChild(image);
         }
-        if (kind === "board") {
-          const swatch = document.createElement("div");
-          swatch.className = "swatch";
-          swatch.style.background = `linear-gradient(90deg, ${thing.light} 50%, ${thing.dark} 50%)`;
-          row.appendChild(swatch);
-        }
-        const label = document.createElement("span");
-        label.textContent = thing.name;
-        const button = document.createElement("button");
-        button.textContent = using ? "Using" : owned ? "Use" : "Buy: " + thing.price;
-        button.disabled = !me || using || (!owned && me.tokens < thing.price);
-        button.onclick = () => {
-          updateAccount(account => {
-            if (!owned) {
-              if (account.tokens < thing.price) return;
-              account.tokens -= thing.price;
-              account.owned.push(id);
-            }
-            account[kind] = id;
-          });
-          refreshAccount();
-          draw();
-          if (kind === "effect" && id !== "none") { document.getElementById("shopBox").close(); celebrate(id); }
-          else showShop();
-        };
-        row.append(label, button);
       }
+      if (kind === "board") {
+        const swatch = make("div", "swatch");
+        swatch.style.background = `repeating-conic-gradient(${thing.dark} 0 25%, ${thing.light} 0 50%) 0 0 / 36px 36px`;
+        preview.style.background = "transparent";
+        preview.appendChild(swatch);
+      }
+
+      const button = make("button", "", using ? "\u2714 Using" : owned ? "Use"
+        : thing.event ? "Event wheel" : "Buy: " + thing.price);
+      button.disabled = !me || using || (!owned && (thing.event || me.tokens < thing.price));
+      button.onclick = () => {
+        updateAccount(account => {
+          if (!owned) {
+            if (account.tokens < thing.price) return;
+            account.tokens -= thing.price;
+            account.owned.push(id);
+          }
+          account[kind] = id;
+        });
+        refreshAccount();
+        draw();
+        if (kind === "effect" && id !== "none") { document.getElementById("shopBox").close(); celebrate(id); }
+        else showShop();
+      };
+      card.append(preview, make("strong", "", thing.name), button);
+      list.appendChild(card);
+    }
+  }
+
+  function showCombos(me, list) {
+    for (const combo of combos) {
+      const needs = Object.entries(combo.needs);
+      const active = activeCombo(me) === combo;
+      const have = needs.filter(([kind, id]) => isOwned(me, kind, id)).length;
+      const card = make("div", "card" + (active ? " using" : ""));
+      const items = needs.map(([kind, id]) => (isOwned(me, kind, id) ? "\u2714 " : "\u2022 ")
+        + kinds[kind][1][id].name + { skin: " pieces", board: " board", effect: " effect" }[kind]);
+      const detail = make("small", "", items.join("\n"));
+      detail.style.cssText = "white-space: pre-line; flex: 1";
+      const button = make("button", "", active ? "\u2714 Using" : have === needs.length ? "Use combo"
+        : "You have " + have + " of " + needs.length);
+      button.disabled = !me || active || have < needs.length;
+      button.onclick = () => {
+        updateAccount(account => Object.assign(account, combo.needs));   // put everything on at once
+        refreshAccount();
+        draw();
+        showShop();
+      };
+      card.append(make("span", "boost", combo.boost + "x"), make("strong", "", combo.name), detail, button);
+      card.querySelector("strong").style.flex = "0";
+      list.appendChild(card);
     }
   }
 
@@ -1321,6 +1562,147 @@
     refreshAccount();
     draw();
   };
+
+  // =============== QUESTS AND THE EVENT WHEEL ===============
+
+  // Finish a quest, claim the gems, and it starts again
+  const quests = {
+    wins:     { name: "Win 3 games",           goal: 3,  gems: 2 },
+    captures: { name: "Capture 50 pieces",     goal: 50, gems: 2 },
+    checks:   { name: "Give check 15 times",   goal: 15, gems: 2 },
+    castles:  { name: "Castle 5 times",        goal: 5,  gems: 1 },
+    queens:   { name: "Make 3 pawns into queens", goal: 3, gems: 2 },
+    hardWins: { name: "Beat bot level 3, 3 times", goal: 3, gems: 5 }
+  };
+
+  // Looks at your move and adds to the quests. Returns true if one just got finished.
+  function countQuests(before, from, move) {
+    const piece = before[from];
+    if (mode !== "bot" || !fairGame || piece.team !== humanTeam || !currentAccount()) return false;
+    const won = gameOver && inCheck(cells, turn);
+    const did = {
+      wins: won,
+      hardWins: won && lowestLevel === 3,
+      captures: before[move.to] !== null || move.enPassant,
+      checks: inCheck(cells, turn),
+      castles: move.rookFrom !== undefined,
+      queens: piece.type === "Pawn" && cells[move.to].type === "Queen"
+    };
+    let finished = false;
+    updateAccount(account => {
+      account.quests = account.quests || {};
+      for (const [id, quest] of Object.entries(quests)) {
+        const now = account.quests[id] || 0;
+        if (!did[id] || now >= quest.goal) continue;
+        account.quests[id] = now + 1;
+        if (now + 1 === quest.goal) finished = true;
+      }
+    });
+    return finished;
+  }
+
+  function showQuests() {
+    const me = currentAccount();
+    document.getElementById("questInfo").textContent = me
+      ? "Quests count while you play the bot. You have " + (me.gems || 0) + " gems."
+      : "Log in to do quests and earn gems.";
+    const list = document.getElementById("questList");
+    list.innerHTML = "";
+    for (const [id, quest] of Object.entries(quests)) {
+      const done = (me && me.quests && me.quests[id]) || 0;
+      const row = document.createElement("div");
+      row.className = "item";
+      const label = document.createElement("span");
+      label.textContent = quest.name + " (" + done + "/" + quest.goal + ")";
+      const button = document.createElement("button");
+      button.textContent = "Claim " + quest.gems + " \u{1F48E}";
+      button.disabled = done < quest.goal;
+      button.onclick = () => {
+        updateAccount(account => {
+          account.gems = (account.gems || 0) + quest.gems;
+          account.quests[id] = 0;    // start the quest again
+        });
+        refreshAccount();
+        draw();
+        showQuests();
+      };
+      row.append(label, button);
+      list.appendChild(row);
+    }
+  }
+
+  const spinCost = 5;
+  const prizes = [   // in the same order as the colours on the wheel
+    { icon: "\u{1F385}", kind: "skin",   id: "xmasPieces" },
+    { icon: "\u{1F384}", kind: "board",  id: "xmasBoard" },
+    { icon: "\u2744\uFE0F", kind: "board", id: "snowNight" },
+    { icon: "\u{1F381}", kind: "effect", id: "xmasGifts" },
+    { icon: "\u{1FA99}", tokens: 100 }
+  ];
+  const prizeName = prize => prize.tokens ? prize.tokens + " tokens"
+    : kinds[prize.kind][1][prize.id].name + { skin: " pieces", board: " board", effect: " win effect" }[prize.kind];
+
+  const wheel = document.getElementById("wheel");
+  let wheelTurn = 0;       // how far the wheel has turned, in degrees
+  let spinning = false;
+
+  prizes.forEach((prize, i) => {
+    const icon = document.createElement("span");
+    icon.textContent = prize.icon;
+    icon.title = prizeName(prize);
+    icon.style.transform = `rotate(${i * 72 + 36}deg) translateY(-72px)`;
+    wheel.appendChild(icon);
+  });
+
+  function showWheel() {
+    const me = currentAccount();
+    const gems = (me && me.gems) || 0;
+    document.getElementById("wheelInfo").textContent = !me ? "Log in to spin the wheel."
+      : "You have " + gems + " gems. Get more from Quests. You never win the same item twice.";
+    document.getElementById("spinButton").disabled = spinning || !me || gems < spinCost;
+  }
+
+  function spin() {
+    const me = currentAccount();
+    if (spinning || !me || (me.gems || 0) < spinCost) return;
+    // only prizes you don't own yet (tokens can always be won)
+    const choices = prizes.filter(prize => prize.tokens || !me.owned.includes(prize.id));
+    const prize = choices[Math.floor(Math.random() * choices.length)];
+    updateAccount(account => {
+      account.gems -= spinCost;
+      if (prize.tokens) {
+        account.earned = totalEarned(account) + prize.tokens;
+        account.tokens += prize.tokens;
+      } else {
+        account.owned.push(prize.id);
+      }
+    });
+
+    spinning = true;
+    document.getElementById("wheelResult").textContent = "Spinning...";
+    showWheel();
+    // five full turns, then stop with the prize under the pointer
+    wheelTurn = Math.ceil(wheelTurn / 360) * 360 + 1800 + 360 - (prizes.indexOf(prize) * 72 + 36);
+    wheel.style.transform = `rotate(${wheelTurn}deg)`;
+    setTimeout(() => {
+      spinning = false;
+      document.getElementById("wheelResult").textContent =
+        "You won " + prizeName(prize) + "!" + (prize.tokens ? "" : " Put it on in the Shop.");
+      refreshAccount();
+      draw();
+      showWheel();
+    }, 4200);
+  }
+
+  document.getElementById("questButton").onclick = () => { showQuests(); document.getElementById("questBox").showModal(); };
+  document.getElementById("questClose").onclick = () => document.getElementById("questBox").close();
+  document.getElementById("wheelButton").onclick = () => {
+    if (!spinning) document.getElementById("wheelResult").textContent = "";
+    showWheel();
+    document.getElementById("wheelBox").showModal();
+  };
+  document.getElementById("wheelClose").onclick = () => document.getElementById("wheelBox").close();
+  document.getElementById("spinButton").onclick = spin;
 
   refreshAccount();
   newGame();
