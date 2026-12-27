@@ -95,6 +95,7 @@
   #shopList.wide { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
   .card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; text-align: center;
           background: #3f3f3f; border: 2px solid #666; border-radius: 12px; }
+  .card.legend { border-color: #ffd23f; box-shadow: inset 0 0 14px rgba(255, 210, 63, 0.35); }
   .card.using { border-color: #9bd174; background: #44573a; }
   .card strong { flex: 1; font-size: 14px; }
   .card button { width: 100%; padding: 7px 4px; font-size: 14px; }
@@ -460,6 +461,13 @@
                White: ["#7aa7ff", "#2a52c9", "#0c1c54", "#ffd86b"], Black: ["#c8324a", "#7d0f24", "#360410", "#ffd86b"] },
     robot:   { name: "Steel Robots vs Rust Robots", price: 170, extra: "robot",
                White: ["#eef3f7", "#9fb0bf", "#2c3a47", "#00b7ff"], Black: ["#b8743f", "#6e3b1a", "#2b1406", "#ffe24a"] },
+    // legendary sets: very expensive
+    dragon:  { name: "Fire Dragons vs Jade Dragons", price: 600, legend: true, extra: "dragon",
+               White: ["#ffb03a", "#d6301a", "#4a0b04", "#fff27a"], Black: ["#4fd6a0", "#0f6b52", "#032a20", "#fff27a"] },
+    voidSet: { name: "Void vs Starlight", price: 900, legend: true, extra: "glow",
+               White: ["#fffbe8", "#ffd86b", "#c58cff", "#7a3fd0"], Black: ["#1a0b33", "#05010d", "#8b4dff", "#e3ccff"] },
+    prism:   { name: "Rainbow Crystals", price: 1500, legend: true, extra: "prism",
+               White: ["#ffffff", "#ffffff", "#43306e", "#43306e"], Black: ["#444444", "#222222", "#ffffff", "#ffffff"] },
     // only from the event wheel. Colours: main, leaves, cookie, trim, outline, snow base
     xmasPieces: { name: "Christmas", price: 0, event: true, extra: "xmas",
                   White: ["#e0333c", "#2f9e52", "#d8934a", "#ffffff", "#4a1f14", "#ffffff"],
@@ -527,6 +535,31 @@
            <path class="detail" d="M39 53 H61" fill="none"/>` + eyes(42, 10)
   };
 
+  // Dragons: horns, wings and slit eyes
+  const slit = (x, y) => `<path class="detail" d="M${x} ${y - 3}v6" fill="none" style="stroke-width:4"/>`;
+  const dragon = {
+    Pawn: `<path d="M38 78 C40 68 44 64 44 60 H56 C56 64 60 68 62 78 Z"/>
+           <path d="M50 62 C34 62 30 50 34 41 L28 26 L43 34 Q50 31 57 34 L72 26 L66 41 C70 50 66 62 50 62 Z"/>` + slit(43, 47) + slit(57, 47),
+    Rook: `<path d="M36 78 L39 44 H61 L64 78 Z"/><path d="M29 46 V18 L38 28 L44 16 L50 28 L56 16 L62 28 L71 18 V46 Z"/>` + slit(43, 37) + slit(57, 37),
+    Knight: `<path d="M38 78 C36 64 46 58 46 50 L24 52 L22 42 L40 30 L36 12 L50 24 L62 10 L60 28 L74 32 L64 40 L76 48 L66 54 L74 66 L62 78 Z"/>` + slit(43, 36),
+    Bishop: `<path d="M38 78 C40 68 44 62 44 56 H56 C56 62 60 68 62 78 Z"/>
+             <path d="M50 12 C64 24 72 40 62 58 H38 C28 40 36 24 50 12 Z"/><path d="M36 42 L18 30 L24 50 L36 52 Z M64 42 L82 30 L76 50 L64 52 Z"/>` + slit(43, 40) + slit(57, 40),
+    Queen: `<path d="M36 78 L44 56 H56 L64 78 Z"/><path d="M44 58 L12 50 L20 40 L14 24 L34 36 L40 14 L50 30 L60 14 L66 36 L86 24 L80 40 L88 50 L56 58 Z"/>` + slit(44, 42) + slit(56, 42),
+    King: `<path d="M36 78 L42 62 H58 L64 78 Z"/><path d="M50 66 C30 66 24 52 30 40 L18 16 L38 28 L45 26 V19 H36 V11 H45 V3 H55 V11 H64 V19 H55 V26 L62 28 L82 16 L70 40 C76 52 70 66 50 66 Z"/>` + slit(42, 45) + slit(58, 45)
+  };
+
+  // Crystals: sharp gems with straight edges
+  const crystals = {
+    Pawn: `<path d="M40 78 L44 60 H56 L60 78 Z"/><path d="M50 28 L66 45 L50 62 L34 45 Z"/><path d="M34 45 H66" fill="none"/>`,
+    Rook: `<path d="M35 78 L38 44 H62 L65 78 Z"/><path d="M28 46 L32 22 L40 32 L50 18 L60 32 L68 22 L72 46 Z"/><path d="M50 44 V78" fill="none"/>`,
+    Knight: `<path d="M38 78 L48 52 L24 54 L28 40 L44 26 L44 10 L56 22 L70 30 L72 56 L62 78 Z"/><path d="M44 26 L58 40 L48 52 M58 40 L72 56" fill="none"/>`,
+    Bishop: `<path d="M38 78 L44 60 H56 L62 78 Z"/><path d="M50 10 L68 36 L58 62 H42 L32 36 Z"/><path d="M32 36 H68 M50 10 L42 36 L50 62 L58 36 Z" fill="none"/>`,
+    Queen: `<path d="M34 78 L40 58 H60 L66 78 Z"/><path d="M30 60 L16 26 L36 40 L50 10 L64 40 L84 26 L70 60 Z"/><path d="M36 40 L50 60 L64 40" fill="none"/>`,
+    King: `<path d="M34 78 L40 62 H60 L66 78 Z"/><path d="M36 64 L24 40 L40 28 H60 L76 40 L64 64 Z"/>
+           <path d="M45 30 V22 H36 V13 H45 V4 H55 V13 H64 V22 H55 V30 Z"/><path d="M24 40 H76 M40 28 L50 64 L60 28" fill="none"/>`
+  };
+  const shapeSets = { garden: garden, robot: robot, dragon: dragon, prism: crystals };
+
   // Pixel pieces are drawn with little squares on a 16 x 16 grid: each # is one square.
   // Most pieces are the same on both sides, so we only write the left half.
   const mirror = half => half.map(row => row + [...row].reverse().join(""));
@@ -579,8 +612,9 @@
     } else if (style.extra === "xmas") {
       art = christmas(type, style[team]);
     } else {
-      const hasOwnFoot = style.extra !== "robot" && (type === "Queen" || type === "King" || type === "Pawn");
-      const set = style.extra === "garden" ? garden : style.extra === "robot" ? robot : shapes;
+      const hasOwnFoot = !["robot", "dragon", "prism"].includes(style.extra)
+        && (type === "Queen" || type === "King" || type === "Pawn");
+      const set = shapeSets[style.extra] || shapes;
       const body = set[type] + (hasOwnFoot ? "" : base);
       const glow = style.extra === "glow"
         ? `<g fill="none" stroke="${line}" stroke-width="11" opacity="0.35" stroke-linejoin="round">${body}</g>` : "";
@@ -602,10 +636,16 @@
     const lift = type === "Pawn" && !pixel && !xmas ?(style.extra === "garden" ? -10 : -7) : 0;
     art = `<g transform="translate(50 ${lift}) scale(${wider} 1) translate(-50 0)">${art}</g>`;
 
+    // most sets have a light side and a shadow side; crystals shine in rainbow colours
+    const rainbowColours = team === "White" ? ["#ffc2c2", "#fff1a8", "#c4f7c0", "#b5e2ff", "#e2c4ff"]
+                                            : ["#a3122f", "#a35a00", "#0e6b3a", "#14469c", "#56168c"];
+    const stops = style.extra === "prism"
+      ? rainbowColours.map((colour, k) => `<stop offset="${0.2 + k * 0.15}" stop-color="${colour}"/>`).join("")
+      : `<stop offset="0.58" stop-color="${light}"/><stop offset="0.62" stop-color="${shadow}"/>`;
+
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
       <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0">
-        <stop offset="0.58" stop-color="${light}"/>
-        <stop offset="0.62" stop-color="${shadow}"/>
+        ${stops}
       </linearGradient>
       <style>.detail { stroke: ${detail}; }</style>
       ${art}</svg>`;
@@ -1180,6 +1220,9 @@
     stars:     { name: "Star shower", price: 70 },
     meteors:   { name: "Meteor strike", price: 115 },
     rainbow:   { name: "Rainbow wave", price: 140 },
+    dragonfire: { name: "Dragon fire", price: 500, legend: true },
+    voidPull:   { name: "Black hole", price: 700, legend: true },
+    crownRain:  { name: "Crown of legends", price: 1200, legend: true },
     confetti:  { name: "Confetti",  price: 20 },
     snow:      { name: "Snowfall",  price: 30 },
     hearts:    { name: "Floating hearts", price: 45 },
@@ -1206,6 +1249,12 @@
     slime:       { name: "Slime",    price: 95,  light: "#e6ffa8", dark: "#4f7d1d" },
     nebula:      { name: "Nebula",   price: 120, light: "#c7b6f2", dark: "#3d2a73" },
     royalBoard:  { name: "Royal",    price: 130, light: "#f7e7b4", dark: "#2b3f8f", shiny: true },
+    volcano:   { name: "Volcano",    price: 400,  legend: true, light: "#ffc35c", dark: "#4a120a",
+                 shine: "radial-gradient(circle, rgba(255,90,0,0.35), transparent 70%)" },
+    blackhole: { name: "Black hole", price: 600,  legend: true, light: "#b9a6e8", dark: "#120a2a",
+                 shine: "radial-gradient(circle, transparent 30%, rgba(139,77,255,0.35))" },
+    rainbowBoard: { name: "Rainbow", price: 1000, legend: true, light: "#fff8e0", dark: "#6b4bc4",
+                 shine: "linear-gradient(135deg, rgba(255,80,80,0.35), rgba(255,220,60,0.35), rgba(70,220,140,0.35), rgba(70,170,255,0.35))" },
     xmasBoard: { name: "Christmas", price: 0, event: true, light: "#f7ecd5", dark: "#9c2f38" },
     snowNight: { name: "Snowy night", price: 0, event: true, light: "#eef4ff", dark: "#51699c" }
   };
@@ -1213,7 +1262,10 @@
 
   // Use the right things together to earn more. Only the best one counts.
   const combos = [
-    { boost: 3,    name: "Diamond King",   needs: { skin: "diamond", board: "crystal", effect: "gemRain" } },
+    { boost: 5,    name: "True Legend",    needs: { skin: "prism", board: "rainbowBoard", effect: "crownRain" } },
+    { boost: 4,    name: "Cosmic Void",    needs: { skin: "voidSet", board: "blackhole", effect: "voidPull" } },
+    { boost: 3.5,  name: "Dragon's Lair",  needs: { skin: "dragon", board: "volcano", effect: "dragonfire" } },
+    { boost: 3,    name: "Diamond King",  needs: { skin: "diamond", board: "crystal", effect: "gemRain" } },
     { boost: 2.5,  name: "Royal Court",    needs: { skin: "royal", board: "royalBoard", effect: "rainbow" } },
     { boost: 2.5,  name: "Deep Space",     needs: { skin: "galaxy", board: "nebula", effect: "meteors" } },
     { boost: 2,    name: "Merry Christmas", needs: { skin: "xmasPieces", board: "xmasBoard" } },
@@ -1262,8 +1314,9 @@
     const board = boards[(me && me.board) || "classic"];
     boardElement.style.setProperty("--light", board.light);
     boardElement.style.setProperty("--dark", board.dark);
-    if (board.shiny) boardElement.style.setProperty("--shine",
+    const shine = board.shine || (board.shiny &&
       "linear-gradient(135deg, transparent 35%, rgba(255,255,255,0.55) 50%, transparent 65%)");
+    if (shine) boardElement.style.setProperty("--shine", shine);
     else boardElement.style.removeProperty("--shine");
 
     loadPictures(me ? me.skin : "classic");
@@ -1346,6 +1399,43 @@
         { duration: random(700, 1300), delay: random(0, 2000) });
     }
 
+    if (effect === "dragonfire") {
+      for (let n = 0; n < 150; n++) {
+        const size = random(14, 46);
+        particle(box(size, { left: px(random(0, innerWidth)), top: px(innerHeight), borderRadius: "50% 0 50% 50%",
+                             background: "radial-gradient(#fff6a0, #ff7a18, #c81400)" }),
+          [{ transform: "translate(0, 0) rotate(-45deg)", opacity: 1 },
+           { transform: `translate(${random(-60, 60)}px, ${-random(0.3, 0.9) * innerHeight}px) rotate(-45deg) scale(0.2)`, opacity: 0 }],
+          { duration: random(900, 1900), delay: random(0, 1600) });
+      }
+    }
+
+    if (effect === "voidPull") {
+      const cx = innerWidth / 2, cy = innerHeight / 2;
+      particle(box(170, { left: px(cx - 85), top: px(cy - 85), borderRadius: "50%", background: "#000",
+                          boxShadow: "0 0 40px 22px #8b4dff" }),
+        [{ transform: "scale(0)" }, { transform: "scale(1)", offset: 0.2 }, { transform: "scale(1)", offset: 0.85 },
+         { transform: "scale(0)" }], { duration: 3200 });
+      for (let n = 0; n < 130; n++) {
+        const angle = random(0, Math.PI * 2), far = random(250, 700);
+        particle(box(random(4, 12), { left: px(cx), top: px(cy), borderRadius: "50%", background: n % 2 ? "#fff" : "#c58cff" }),
+          [{ transform: `translate(${Math.cos(angle) * far}px, ${Math.sin(angle) * far}px)`, opacity: 1 },
+           { transform: `translate(${Math.cos(angle + 2) * far / 3}px, ${Math.sin(angle + 2) * far / 3}px)`, opacity: 1 },
+           { transform: "translate(0, 0)", opacity: 0 }],
+          { duration: random(1200, 2200), delay: random(0, 1000), easing: "ease-in" });
+      }
+    }
+
+    if (effect === "crownRain") {
+      for (let n = 0; n < 90; n++) fall({ fontSize: px(random(24, 54)) }, random(-120, 120), 3400)
+        .textContent = ["\u{1F451}", "\u{1F451}", "\u2728", "\u{1F3C6}"][n % 4];
+      particle({ left: "0", top: "38vh", width: "100vw", textAlign: "center", fontSize: "9vmin", fontWeight: "bold",
+                 color: "#ffd740", textShadow: "0 0 18px #000" },
+        [{ transform: "scale(0)", opacity: 0 }, { transform: "scale(1.2)", opacity: 1, offset: 0.25 },
+         { transform: "scale(1)", opacity: 1, offset: 0.8 }, { transform: "scale(1)", opacity: 0 }],
+        { duration: 3400 }).textContent = "LEGEND!";
+    }
+
     if (effect === "rainbow") {
       ["#ff5252", "#ff9f40", "#ffd740", "#69f0ae", "#40c4ff", "#7c6cff", "#e040fb"].forEach((colour, k) =>
         particle({ left: "-30vw", top: "0", width: "30vw", height: "100vh", background: colour, opacity: 0 },
@@ -1420,7 +1510,8 @@
   const effectIcons = { none: "\u{1F6AB}", bubbles: "\u{1FAE7}", petals: "\u{1F338}", balloons: "\u{1F388}",
     stars: "\u2B50", meteors: "\u2604\uFE0F", rainbow: "\u{1F308}", confetti: "\u{1F38A}", snow: "\u2744\uFE0F",
     hearts: "\u{1F496}", fireworks: "\u{1F386}", goldRain: "\u{1FA99}", gemRain: "\u{1F48E}",
-    lightning: "\u26A1", portal: "\u{1F300}", xmasGifts: "\u{1F381}" };
+    lightning: "\u26A1", portal: "\u{1F300}", xmasGifts: "\u{1F381}",
+    dragonfire: "\u{1F525}", voidPull: "\u{1F573}\uFE0F", crownRain: "\u{1F451}" };
   let shopTab = "skin";   // which page of the shop you are on
 
   const isOwned = (me, kind, id) => {
@@ -1498,7 +1589,8 @@
         if (kind === "effect" && id !== "none") { document.getElementById("shopBox").close(); celebrate(id); }
         else showShop();
       };
-      card.append(preview, make("strong", "", thing.name), button);
+      if (thing.legend) card.classList.add("legend");
+      card.append(preview, make("strong", "", (thing.legend ? "\u2B50 " : "") + thing.name), button);
       list.appendChild(card);
     }
   }
