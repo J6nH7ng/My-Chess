@@ -1254,7 +1254,9 @@
     blackhole: { name: "Black hole", price: 600,  legend: true, light: "#b9a6e8", dark: "#120a2a",
                  shine: "radial-gradient(circle, transparent 30%, rgba(139,77,255,0.35))" },
     rainbowBoard: { name: "Rainbow", price: 1000, legend: true, light: "#fff8e0", dark: "#6b4bc4",
-                 shine: "linear-gradient(135deg, rgba(255,80,80,0.35), rgba(255,220,60,0.35), rgba(70,220,140,0.35), rgba(70,170,255,0.35))" },
+                 // one [light, dark] pair for each row, from the top: red, orange, yellow, green, blue, indigo, violet, pink
+                 rows: [["#ffc9c9", "#e03131"], ["#ffd8a8", "#f76707"], ["#fff3bf", "#e8a800"], ["#c3f0ca", "#2b9348"],
+                        ["#c5e4ff", "#1c7ed6"], ["#cfd2ff", "#4b45b8"], ["#e9ccff", "#8e3fc4"], ["#ffd0e6", "#d6336c"]] },
     xmasBoard: { name: "Christmas", price: 0, event: true, light: "#f7ecd5", dark: "#9c2f38" },
     snowNight: { name: "Snowy night", price: 0, event: true, light: "#eef4ff", dark: "#51699c" }
   };
@@ -1318,6 +1320,15 @@
       "linear-gradient(135deg, transparent 35%, rgba(255,255,255,0.55) 50%, transparent 65%)");
     if (shine) boardElement.style.setProperty("--shine", shine);
     else boardElement.style.removeProperty("--shine");
+
+    // some boards give every row its own colours
+    squares.forEach((square, i) => {
+      const row = board.rows && board.rows[Math.floor(i / 8)];
+      for (const [k, name] of ["--light", "--dark"].entries()) {
+        if (row) square.style.setProperty(name, row[k]);
+        else square.style.removeProperty(name);
+      }
+    });
 
     loadPictures(me ? me.skin : "classic");
     squares.forEach(square => delete square.dataset.piece);   // redraw every piece
@@ -1568,6 +1579,8 @@
       if (kind === "board") {
         const swatch = make("div", "swatch");
         swatch.style.background = `repeating-conic-gradient(${thing.dark} 0 25%, ${thing.light} 0 50%) 0 0 / 36px 36px`;
+        if (thing.rows) swatch.style.background =   // stripes, one for each row
+          `linear-gradient(${thing.rows.map((row, k) => `${row[1]} ${k * 12.5}% ${(k + 1) * 12.5}%`).join(", ")})`;
         preview.style.background = "transparent";
         preview.appendChild(swatch);
       }
