@@ -798,6 +798,33 @@
     return `<g font-family="sans-serif" font-size="13" font-weight="bold">${text}</g>`;
   }
 
+  // The teal "!!" badge on a brilliant move
+  function badge() {
+    let move = history[step];
+    // keep it on screen after the reply, unless the reply landed on that square
+    if (move && !move.brilliant && step > 0 && history[step - 1].brilliant && history[step - 1].to !== move.to) move = history[step - 1];
+    if (!move || !move.brilliant) return "";
+    const x = Math.min((move.to % 8) * 64 + 60, 497);
+    const y = Math.max(Math.floor(move.to / 8) * 64 + 4, 15);
+    // a flat teal circle with two white exclamation marks
+    const marks = [-5, 5].map(dx =>
+      `<path transform="translate(${dx} 0)" d="M-3 -9 Q-3 -10 -2 -10 H2 Q3 -10 3 -9 L2.2 2.5 H-2.2 Z M-2.5 5 H2.5 V10 H-2.5 Z"/>`).join("");
+    return `<g transform="translate(${x} ${y}) scale(0.9)"><g id="brilliantBadge">
+              <circle cy="1.5" r="16" fill="#000" opacity="0.25"/>
+              <circle r="16" fill="#1aada6"/>
+              <g fill="#000" opacity="0.2" transform="translate(0 1.5)">${marks}</g>
+              <g fill="#fff">${marks}</g>
+            </g></g>`;
+  }
+
+  // The badge pops in when you earn it
+  function pop() {
+    const coin = document.getElementById("brilliantBadge");
+    if (!coin) return;
+    coin.animate([{ transform: "scale(0)" }, { transform: "scale(1)" }],
+      { duration: 180, delay: slideTime, easing: "ease-out", fill: "backwards" });
+  }
+
   function drawArrows() {
     const middle = i => [(i % 8) * 64 + 32, Math.floor(i / 8) * 64 + 32];
     let shapes = "";
@@ -811,7 +838,7 @@
       shapes += `<path transform="translate(${x1} ${y1}) rotate(${angle})"
                  d="M20 -6 H${length - 24} V-18 L${length} 0 L${length - 24} 18 V6 H20 Z"/>`;
     }
-    arrowLayer.innerHTML = coordinates() + `<g fill="#f08c00" opacity="0.8">${shapes}</g>`;
+    arrowLayer.innerHTML = coordinates() + `<g fill="#f08c00" opacity="0.8">${shapes}</g>` + badge();
   }
 
   function draw() {
@@ -889,6 +916,32 @@
     }
   }
 
+  // =============== BRILLIANT MOVES ===============
+  // Any sacrifice of 2 points or more is "brilliant", even if it is a bad idea!
+
+  // The most points "team" can win by trading pieces on one square
+  function tradeOn(board, square, team) {
+    let best = 0;   // they are allowed to not capture
+    for (const { from, move } of allMoves(board, team, null)) {
+      if (move.to !== square) continue;
+      const won = points[board[square].type] - tradeOn(afterMove(board, from, move), square, enemyOf(team));
+      best = Math.max(best, won);
+    }
+    return best;
+  }
+
+  // The most points "team" can win by capturing anywhere
+  function canWin(board, team) {
+    const targets = new Set(allMoves(board, team, null).map(m => m.move.to).filter(to => board[to]));
+    return Math.max(0, ...[...targets].map(to => tradeOn(board, to, team)));
+  }
+
+  function isSacrifice(before, after, move, enemy) {
+    const taken = before[move.to] ? points[before[move.to].type] : move.enPassant ? 1 : 0;
+    // can they win 2 or more points now? (it doesn't matter which piece you moved)
+    return canWin(after, enemy) - taken >= 2;
+  }
+
   // Moves only if it is legal. Returns true if it moved.
   function tryMove(from, to, dropped) {   // dropped = you dragged it there yourself
     if (!cells[from] || cells[from].team !== turn) return false;
@@ -898,10 +951,13 @@
     cells = afterMove(cells, from, move);
     skipped = move.skips === undefined ? null : move.skips;
     turn = enemyOf(turn);
-    const note = notation(before, from, move, cells, turn, skipped);
+    let note = notation(before, from, move, cells, turn, skipped);
+    const yours = mode === "analysis" || before[from].team === humanTeam;
+    const brilliant = yours && isSacrifice(before, cells, move, turn);
+    if (brilliant) note += "!!";
 
     history = history.slice(0, step + 1);   // a new move replaces the old "future"
-    history.push({ cells: cells, turn: turn, skipped: skipped, note: note,
+    history.push({ cells: cells, turn: turn, skipped: skipped, note: note, brilliant: brilliant,
                    from: from, to: move.to, rookFrom: move.rookFrom, rookTo: move.rookTo });
     step++;
 
@@ -919,6 +975,7 @@
     draw();
     if (!dropped) slide(from, move.to);                                  // a dragged piece is already there
     if (move.rookFrom !== undefined) slide(move.rookFrom, move.rookTo);  // castling moves the rook too
+    if (brilliant) pop();
     scheduleBot();
     return true;
   }
